@@ -34,8 +34,8 @@ src/app/
 │       └── project.model.ts      # Project data structure
 ├── features/
 │   └── home/                # Main landing page feature
-│       ├── sections/        # Page sections (portal, works, about, etc.)
-│       │   ├── portal/      # Hero/portal section with WebGL portal
+│       ├── sections/        # Page sections (intro, works, about, etc.)
+│       │   ├── intro/       # Hero: Tenerife relief in contour lines (WebGL2)
 │       │   ├── works/       # Project showcase
 │       │   ├── about/
 │       │   ├── experience/
@@ -59,14 +59,17 @@ src/app/
 - Lifecycle methods: `killAll()`, `removeTrigger()` for cleanup
 - Use when adding scroll-triggered animations to components
 
+**IntroComponent** (`features/home/sections/intro/`):
+- Text is plain HTML, visible on load. No click-to-enter, no video, no AI-generated media
+- `terrain-renderer.ts`: raw WebGL2, no dependencies. GSAP animates `renderer.state`
+- `public/data/tenerife.bin` and `tenerife.ts` are generated: run `node scripts/build-terrain.mjs`
+- Elevation data: EU-DEM (Copernicus) and GMTED2010 (USGS). Keep the on-page credit
+- Without WebGL2, or if the download fails, only the text remains
+- With `prefers-reduced-motion` there is no pin: map and route are shown finished
+
 **HomeComponent** (`features/home/home.component.ts`):
-- Orchestrates the entire scroll experience with 3-phase timeline:
-  1. **Phase 1 (0-40%)**: Zoom through portal via canvas scaling
-  2. **Phase 2 (40-65%)**: Pause on wallpaper-2 background
-  3. **Phase 3 (65-100%)**: Wipe horizontal reveal of content
-- Uses GSAP timeline with ScrollTrigger pinning
-- Manages scroll snap behavior with custom snap function
-- Components must handle their own animations once hero sequence completes
+- Composes the sections. After the intro has created its pin, it calls `ScrollTrigger.refresh()` and dispatches `st:ready`
+- Sections below wait for `st:ready` before creating their own ScrollTriggers
 
 **Standalone Components**:
 All components use Angular 14+ standalone pattern (no NgModules)
@@ -81,15 +84,15 @@ Import tokens with: `@import 'tokens';`
 
 The portfolio uses scroll-driven pin + wipe transitions:
 
-1. **Hero Section**: Pinned to viewport during scroll (250% scroll distance)
-   - First 40%: Portal canvas scales and background shifts
-   - 40-65%: Full-bleed wallpaper display
-   - 65-100%: Portal section slides out (x: -15vw), content wipes in
+1. **Intro**: Pinned to viewport during scroll (130% scroll distance)
+   - Camera tilts from perspective to top-down while the intro text fades out
+   - A sample route is drawn over the island, with a link to the Rutas Dinámicas card
+   - Then the page scrolls on normally into the works section
 
-2. **Content Sections**: Below-hero sections (works, about, etc.)
+2. **Content Sections**: Below-intro sections (works, about, etc.)
    - Use `AnimationService.reveal()` with ScrollTrigger
    - Called in `AfterViewInit` lifecycle
-   - ScrollTrigger.refresh() is called in HomeComponent after hero pin to recalculate positions
+   - ScrollTrigger.refresh() is called in HomeComponent after the intro pin to recalculate positions
 
 3. **GSAP Dependencies**: 
    - ScrollTrigger plugin is auto-registered in animation.service.ts and home.component.ts
@@ -135,6 +138,6 @@ Strict mode is enforced with these notable settings:
 ## Performance Considerations
 
 - GSAP animations use `scrub: 1.2` for scroll-linked performance
-- Canvas elements in portal section are preloaded before animation
-- ScrollTrigger.refresh() required after major DOM changes (hero pin setup)
+- The intro only draws a frame when something changes (`TerrainRenderer.invalidate()`)
+- ScrollTrigger.refresh() required after major DOM changes (intro pin setup)
 - Standalone components reduce bundle overhead

@@ -1,0 +1,25 @@
+<section class="intro" #section>
+  <canvas class="intro-map" #canvas aria-hidden="true"></canvas>
+  <span class="intro-altitude" #altitude aria-hidden="true"></span>
+
+  <div class="intro-copy" #copy>
+    <h1 class="intro-name">Javier <br />Remedios</h1>
+    <p class="intro-lead">
+      Desarrollador fullstack en Tenerife. Construyo aplicaciones web con Angular y NestJS, y
+      asistentes de IA conectados mediante MCP.
+    </p>
+    <a class="intro-cta" href="#works" (click)="goTo($event, 'works', 40)">Ver proyectos</a>
+  </div>
+
+  <div class="intro-route" #route>
+    <h2 class="intro-route-title">De Santa Cruz a&nbsp;Los&nbsp;Gigantes</h2>
+    <p class="intro-route-text">
+      Una ruta de ejemplo con ocho paradas, trazada sobre el relieve real de la isla. Planificar
+      recorridos así es lo que hace Rutas Dinámicas, uno de mis proyectos.
+    </p>
+    <a class="intro-link" href="#proyecto-02" (click)="goTo($event, 'proyecto-02', 170)">
+      Ver Rutas Dinámicas
+    </a>
+    <p class="intro-credit">Relieve: EU-DEM (Copernicus) y GMTED2010 (USGS)</p>
+  </div>
+</section>

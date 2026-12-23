@@ -5,7 +5,7 @@ Construido con Angular 21 y GSAP.
 
 ## ✨ Características
 
-- **Hero WebGL/Canvas** — Portal interactivo con partículas de código, efecto typewriter y easter eggs ocultos
+- **Intro WebGL2** — Relieve real de Tenerife en curvas de nivel, con lente de detalle bajo el cursor y una ruta que se dibuja al bajar
 - **Scroll-driven animations** — Transiciones cinematográficas con GSAP ScrollTrigger (pin, scrub, snap)
 - **Diseño editorial** — Tipografía cuidada, espacio negativo, paleta oscura monocromática
 - **Secciones**: Proyectos, Sobre mí, Experiencia, Contacto
@@ -35,7 +35,7 @@ src/app/
 ├── core/              # Modelos y servicios
 ├── features/home/     # Página principal con secciones
 │   ├── sections/
-│   │   ├── portal/    # Hero WebGL
+│   │   ├── intro/     # Relieve de Tenerife (WebGL2)
 │   │   ├── works/     # Proyectos
 │   │   ├── about/
 │   │   ├── experience/
@@ -49,7 +49,7 @@ src/app/
 - **Standalone components** sin NgModules
 - **AnimationService** centralizado para gestionar ScrollTriggers
 - **Design tokens** SCSS para consistencia tipográfica y de color
-- **Hero pinning** en 3 fases: zoom portal → wallpaper → wipe contenido
+- **Intro sin vídeos ni imágenes**: el relieve se genera con `node scripts/build-terrain.mjs` a partir de EU-DEM (Copernicus) y GMTED2010 (USGS), servidos por [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
 - **Overlay hover** en tarjetas de proyectos con descripciones
 
 ## 📬 Contacto
