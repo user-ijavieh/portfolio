@@ -1,21 +1,9 @@
-.experience-section {
-  padding: var(--space-section-lg) var(--space-gutter) var(--space-section-md);
-  max-width: var(--space-max-width);
-  margin: 0 auto;
-}
-
-.experience-header {
-  margin-bottom: 5rem;
-}
-
-.section-label {
-  display: block;
-  font-family: var(--font-main);
-  font-size: var(--text-sm);
-  color: var(--accent);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  margin-bottom: 1rem;
+// Mismo margen que el resto de secciones, aunque el mapa vaya a sangre.
+:host {
+  --edge: max(
+    var(--space-gutter),
+    calc((100vw - var(--space-max-width)) / 2 + var(--space-gutter))
+  );
 }
 
 .section-title {
@@ -23,279 +11,277 @@
   font-size: var(--text-4xl);
   font-weight: 400;
   line-height: 1.1;
-  color: var(--text-light);
+  color: var(--text);
   letter-spacing: -0.02em;
 }
 
-.experience-content {
-  display: flex;
-  flex-direction: column;
-  gap: 6rem;
-}
-
-.subsection-title {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  font-weight: 400;
-  color: var(--text-light);
-  margin-bottom: 2.5rem;
-  letter-spacing: -0.01em;
-}
-
-/* ─── Timeline: horizontal ─── */
-.experience-timeline {
-  margin-bottom: 2rem;
-}
-
-.timeline-track {
+/* ─── Trayectoria ─── */
+.journey {
   position: relative;
+  padding: var(--space-section-lg) var(--edge) 0;
+}
+
+.journey-map {
+  display: none;
+}
+
+// Eco camina sobre la línea del título
+.journey-header {
   display: flex;
-  flex-direction: row;
+  align-items: flex-end;
   justify-content: space-between;
-  gap: 2rem;
-  padding-top: 1.5rem;
+  max-width: 27rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.timeline-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 5px;
-  height: 1px;
-  background: var(--border-subtle);
+.journey-sprite {
+  width: 72px;
+  margin-bottom: calc(-0.75rem - 1px);
+  image-rendering: pixelated;
 }
 
-.timeline-sprite {
-  position: absolute;
-  left: 50%;
-  top: -90px;
-  transform: translateX(-50%);
-  z-index: 2;
-  pointer-events: none;
-
-  img {
-    width: 100px;
-    height: auto;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-  }
+// Sin mapa: una lista en columnas
+.stops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 3rem;
+  margin-top: 3rem;
+  list-style: none;
 }
 
-.timeline-item {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  gap: 0.75rem;
-  padding: 1rem;
-  padding-top: 1rem;
-  border-radius: 8px;
-  transition: background 0.3s ease;
-  cursor: default;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.03);
-  }
-}
-
-.timeline-marker {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 2px solid var(--accent);
-  background: var(--bg-dark);
-  transition: background 0.3s ease;
-
-  .timeline-item:hover & {
-    background: var(--accent);
-  }
-}
-
-.timeline-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.timeline-period {
-  font-size: var(--text-xs);
+.stop-period {
   color: var(--accent);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
-.timeline-role {
-  font-family: var(--font-display);
+.stop-role {
+  margin-top: 0.25rem;
+  font-family: var(--font-main);
   font-size: var(--text-xl);
-  font-weight: 400;
-  color: var(--text-light);
-  letter-spacing: -0.01em;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--text);
 }
 
-.timeline-context {
-  font-size: var(--text-sm);
-  color: var(--text-dim);
+.stop-context {
+  color: var(--text);
 }
 
-.timeline-description {
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  line-height: 1.5;
-  margin-top: 0.5rem;
+.stop-description {
+  margin-top: 0.75rem;
+  text-wrap: pretty;
 }
 
-.timeline-tags {
+.stop-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.75rem;
-}
+  margin-top: 1.25rem;
+  list-style: none;
 
-.timeline-tag {
-  font-family: var(--font-main);
-  font-size: var(--text-xs);
-  color: var(--text-dim);
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  transition: color 0.3s ease, border-color 0.3s ease;
-  cursor: default;
-
-  &:hover {
-    color: var(--accent);
-    border-color: var(--accent);
+  li {
+    padding: 0.25rem 0.6rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+    background: var(--bg);
+    font-size: 0.9375rem;
+    color: var(--text-muted);
   }
 }
 
-.experience-skills {
-  position: relative;
+/* ─── Trayectoria sobre el relieve ─── */
+.has-map {
+  padding-top: 0;
+
+  .journey-map {
+    position: sticky;
+    top: 0;
+    display: block;
+    height: 100vh;
+    height: 100svh;
+    margin: 0 calc(-1 * var(--edge));
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .stop-role {
+    font-family: var(--font-display);
+    font-size: clamp(2.25rem, 3.6vw, 3.25rem);
+    font-weight: 400;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  .stop-context {
+    margin-top: 0.5rem;
+    font-size: 1.25rem;
+  }
+
+  .stop-period,
+  .stop-description {
+    font-size: var(--text-lg);
+  }
 }
 
-.skills-sprite {
+.journey-marker {
   position: absolute;
-  top: -20px;
-  right: 0;
-  z-index: 2;
+  top: 0;
+  left: 0;
+  opacity: 0;
+
+  // Punto y tallo, como en la intro
+  &::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--bg);
+    border-radius: 50%;
+    background: var(--text);
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    left: -0.5px;
+    bottom: 6px;
+    width: 1px;
+    height: 4.5rem;
+    background: var(--text);
+  }
+
+  span {
+    position: absolute;
+    right: 0.6rem;
+    bottom: 3.6rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--text);
+    text-shadow:
+      0 0 0.15em var(--bg),
+      0 0 0.2em var(--bg),
+      0 0 0.35em var(--bg),
+      0 0 0.6em var(--bg);
+  }
+}
+
+// Pantallas anchas: el mapa es el de la intro, que está fijo detrás. Aquí solo hay
+// una ventana transparente con las etiquetas, y una pantalla vacía mientras baja.
+.is-joined {
   pointer-events: none;
 
-  img {
-    width: 80px;
-    height: auto;
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-  }
-}
-
-/* ─── Skills: 3 columns ─── */
-.skills-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3rem;
-}
-
-.skills-column {
-  display: flex;
-  flex-direction: column;
-}
-
-.skills-category-title {
-  font-family: var(--font-display);
-  font-size: var(--text-lg);
-  font-weight: 400;
-  color: var(--text-light);
-  margin-bottom: 1.5rem;
-  letter-spacing: -0.01em;
-}
-
-.skills-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-}
-
-.skill-item {
-  font-family: var(--font-main);
-  font-size: var(--text-base);
-  color: var(--text-muted);
-  padding: 0.6rem 0;
-  border-bottom: 1px solid var(--border-subtle);
-  transition: color 0.3s ease, padding-left 0.3s var(--ease-out-expo);
-  cursor: default;
-
-  &:hover {
-    color: var(--accent);
-    padding-left: 0.75rem;
-  }
-}
-
-/* ─── Responsive ─── */
-@media (max-width: 768px) {
-  .experience-content {
-    gap: 4rem;
+  canvas {
+    display: none;
   }
 
-  .skills-grid {
-    grid-template-columns: 1fr;
-    gap: 2.5rem;
-  }
-}
-
-@media (max-width: 640px) {
-  .timeline-track {
-    flex-direction: column;
-    padding-top: 0;
-    padding-left: 1.5rem;
-    gap: 2.5rem;
+  .journey-header {
+    position: absolute;
+    top: calc(100vh + 6.5rem);
+    top: calc(100svh + 6.5rem);
+    left: var(--edge);
+    width: 26rem;
   }
 
-  .timeline-line {
-    left: 4px;
-    top: 6px;
-    bottom: 6px;
-    right: auto;
-    width: 1px;
-    height: auto;
+  .stops {
+    display: block;
+    margin-top: 0;
   }
 
-  .timeline-item {
-    padding-top: 0;
-    padding-left: 1.5rem;
+  .stop-frame {
+    display: flex;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding-top: 10rem;
+    padding-bottom: 3rem;
   }
 
-  .timeline-marker {
-    left: -1.35rem;
-    top: 6px;
-  }
+  // El último lugar espera quieto una pantalla más, mientras «Sobre mí» lo tapa.
+  .stop:last-child {
+    min-height: 200vh;
+    min-height: 200svh;
 
-  .timeline-sprite {
-    left: -12px;
-    top: -40px;
-    transform: none;
-
-    img {
-      width: 40px;
-    }
-  }
-}
-
-@media (max-width: 480px) {
-  .experience-section {
-    padding-top: var(--space-section-md);
-    padding-bottom: var(--space-section-sm);
-  }
-
-  .skills-sprite {
-    top: -10px;
-
-    img {
-      width: 50px;
+    .stop-frame {
+      position: sticky;
+      top: 0;
     }
   }
 
-  .subsection-title {
-    font-size: var(--text-lg);
+  .stop-body {
+    max-width: 26rem;
+    pointer-events: auto;
+    text-shadow:
+      0 0 0.3em var(--bg),
+      0 0 0.8em var(--bg);
+  }
+
+  .stop-tags {
+    text-shadow: none;
+  }
+}
+
+// El enlace a la sección lleva al primer puesto, no a la pantalla vacía.
+.experience-section:has(.is-joined) {
+  scroll-margin-top: -100vh;
+  scroll-margin-top: -100svh;
+}
+
+// Móvil: el mapa ocupa la mitad de arriba y los textos pasan por debajo.
+.has-map:not(.is-joined) {
+  // El título va antes que el mapa
+  display: flex;
+  flex-direction: column;
+  padding-top: 6.5rem;
+
+  .journey-header {
+    order: -1;
+    max-width: none;
+    margin-bottom: 1.5rem;
+  }
+
+  .journey-map {
+    top: 4.5rem;
+    z-index: 1;
+    height: 46vh;
+    height: 46svh;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .stops {
+    display: block;
+    margin-top: 0;
+  }
+
+  .stop {
+    scroll-margin-top: calc(4.5rem + 46svh); // no quedar detrás del mapa
+  }
+
+  .stop-frame {
+    min-height: 62vh;
+    min-height: 62svh;
+    padding: 2rem 0 3rem;
+  }
+
+  .stop:last-child {
+    min-height: 162vh;
+    min-height: 162svh;
+
+    .stop-frame {
+      position: sticky;
+      top: calc(4.5rem + 46svh);
+    }
+  }
+
+  .stop-period,
+  .stop-description {
+    font-size: var(--text-base);
   }
 }

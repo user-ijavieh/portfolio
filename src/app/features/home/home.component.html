@@ -1,13 +1,21 @@
-<app-navigation />
+<main class="home-container" id="contenido" tabindex="-1">
+  <app-intro (mapLost)="rebuild()" />
 
-<main class="home-container">
-  <app-intro />
+  <!-- En pantallas anchas pasa por encima de la intro y sigue sobre su mapa -->
+  <div class="experience-stage" #experienceStage>
+    <app-experience />
+  </div>
 
-  <!-- Page Content: flujo normal, cada sección con su propio scrollTrigger -->
+  <!-- «Sobre mí» entra desde la derecha y tapa el mapa. A partir de aquí, scroll normal -->
+  <div class="about-stage" #aboutStage>
+    <div class="about-panel" #aboutPanel>
+      <app-about />
+    </div>
+  </div>
+
   <div class="page-content">
     <app-works />
-    <app-about />
-    <app-experience />
+    <app-skills />
     <app-contact />
   </div>
 </main>

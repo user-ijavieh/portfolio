@@ -1,0 +1,71 @@
+:host {
+  --edge: max(
+    var(--space-gutter),
+    calc((100vw - var(--space-max-width)) / 2 + var(--space-gutter))
+  );
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-weight: 400;
+  line-height: 1.1;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+
+.skills {
+  position: relative;
+  padding: var(--space-section-md) var(--edge);
+}
+
+.skills-sprite {
+  position: absolute;
+  top: calc(var(--space-section-md) - 20px);
+  right: var(--edge);
+  pointer-events: none;
+
+  img {
+    width: 80px;
+    height: auto;
+    image-rendering: pixelated;
+  }
+}
+
+/* ─── Tecnologías: una fila por grupo ─── */
+.skills-list {
+  margin-top: 2.5rem;
+}
+
+.skills-row {
+  display: grid;
+  grid-template-columns: 12rem 1fr;
+  align-items: baseline;
+  gap: 0.25rem 2rem;
+  padding: 1.1rem 0;
+  border-top: 1px solid var(--border-subtle);
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    font-size: 1.5rem;
+    line-height: 1.35;
+    color: var(--text);
+  }
+}
+
+@media (max-width: 768px) {
+  .skills-row {
+    grid-template-columns: 1fr;
+  }
+
+  .skills-sprite {
+    top: calc(var(--space-section-md) - 10px);
+
+    img {
+      width: 50px;
+    }
+  }
+}

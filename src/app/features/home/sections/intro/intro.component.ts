@@ -1,13 +1,28 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, viewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  ElementRef,
+  OnDestroy,
+  effect,
+  inject,
+  output,
+  viewChild,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { gsap } from 'gsap';
-import { ScrollToPlugin } from 'gsap/ScrollToPlugin';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-import { TENERIFE } from './tenerife';
-import { loadTerrain } from './terrain';
-import { TerrainRenderer } from './terrain-renderer';
+import { ScrollService } from '../../../../core/services/scroll.service';
+import { ThemeService } from '../../../../core/services/theme.service';
+import { PLACES } from '../../../../shared/terrain/places';
+import { TENERIFE } from '../../../../shared/terrain/tenerife';
+import { loadTerrain, toCell } from '../../../../shared/terrain/terrain';
+import { TerrainRenderer, readPalette } from '../../../../shared/terrain/terrain-renderer';
 
-gsap.registerPlugin(ScrollTrigger, ScrollToPlugin);
+gsap.registerPlugin(ScrollTrigger);
+
+/** Pantallas de scroll que dura el mapa. Se repite en home.component.scss (.is-joined). */
+const MAP_SCROLL = 1.3;
 
 const SUMMIT_LABEL = 'Teide, 3715 m';
 
@@ -19,80 +34,123 @@ const SUMMIT_LABEL = 'Teide, 3715 m';
  */
 @Component({
   selector: 'app-intro',
+  imports: [RouterLink],
   templateUrl: './intro.component.html',
   styleUrl: './intro.component.scss',
 })
 export class IntroComponent implements AfterViewInit, OnDestroy {
+  /** Avisa de que no hay relieve y la página tiene que seguir sin él. */
+  readonly mapLost = output<void>();
+
+  private readonly scroll = inject(ScrollService);
+  private readonly theme = inject(ThemeService);
+
   private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
+  private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly altitude = viewChild.required<ElementRef<HTMLElement>>('altitude');
   private readonly copy = viewChild.required<ElementRef<HTMLElement>>('copy');
+  private readonly places = viewChild.required<ElementRef<HTMLElement>>('places');
   private readonly route = viewChild.required<ElementRef<HTMLElement>>('route');
+  private readonly credit = viewChild.required<ElementRef<HTMLElement>>('credit');
+
+  protected readonly placeList = PLACES;
+  private readonly placeCells = PLACES.map((p) => toCell(p.lon, p.lat));
 
   private readonly abort = new AbortController();
-  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly reducedMotion = this.scroll.reducedMotion;
   private renderer: TerrainRenderer | null = null;
   private ctx?: gsap.Context;
   /** Altitud bajo el cursor; null cuando no está sobre la isla. */
   private reading: number | null = null;
+  private measured = { width: 0, height: 0 };
+
+  constructor() {
+    effect(() => {
+      this.theme.current();
+      this.renderer?.setPalette(readPalette(document.documentElement));
+    });
+  }
+
+  /** El mapa, para que Experiencia pueda seguir volando sobre él. */
+  get map(): TerrainRenderer | null {
+    return this.reducedMotion ? null : this.renderer;
+  }
 
   ngAfterViewInit(): void {
     this.renderer = TerrainRenderer.create(this.canvas().nativeElement);
     if (!this.renderer) return;
+    this.renderer.setPalette(readPalette(document.documentElement));
 
     const section = this.section().nativeElement;
     section.classList.add('has-map');
-    // El pin se crea ya, antes que los ScrollTrigger de las demás secciones:
-    // así todas calculan su posición contando con él.
-    if (!this.reducedMotion) this.pinToScroll(section);
     void this.start(this.renderer, section);
   }
 
-  protected goTo(event: Event, id: string, offsetY: number): void {
-    const target = document.getElementById(id);
-    if (!target) return;
+  protected goTo(event: Event, id: string): void {
     event.preventDefault();
-    gsap.to(window, {
-      duration: this.reducedMotion ? 0 : 1.2,
-      scrollTo: { y: target, offsetY },
-      ease: 'power3.inOut',
-    });
+    this.scroll.toElement(id);
   }
 
-  private pinToScroll(section: HTMLElement): void {
-    const { state } = this.renderer!;
+  /**
+   * Deja la intro fija mientras la cámara sube a vista de mapa. Si se le pasa
+   * `until`, sigue fija hasta que termine ese elemento, que pasa por encima.
+   */
+  pin(until: HTMLElement | null): void {
+    if (!this.map) return;
+    const { state } = this.map;
+    const section = this.section().nativeElement;
+    const caption = [this.route().nativeElement, this.credit().nativeElement];
     section.classList.add('is-pinned');
     this.ctx = gsap.context(() => {
-      gsap
+      ScrollTrigger.create({
+        trigger: section,
+        start: 'top top',
+        ...(until
+          ? { endTrigger: until, end: 'bottom bottom', pinSpacing: false }
+          : { end: () => `+=${section.offsetHeight * MAP_SCROLL}` }),
+        pin: true,
+        anticipatePin: 1,
+      });
+      // En esta línea de tiempo, 1 es una pantalla de scroll.
+      const length = until ? MAP_SCROLL + 0.35 : MAP_SCROLL;
+      const timeline = gsap
         .timeline({
           defaults: { ease: 'none' },
           scrollTrigger: {
-            trigger: section,
-            start: 'top top',
-            end: '+=130%',
-            pin: true,
+            // En número: con 'top top' GSAP le sumaría el tramo del pin de arriba.
+            start: 0,
+            end: () => `+=${section.offsetHeight * length}`,
             scrub: 0.6,
-            anticipatePin: 1,
           },
           onUpdate: () => this.renderer?.invalidate(),
         })
-        .to(this.copy().nativeElement, { autoAlpha: 0, y: -40, duration: 0.2 }, 0.02)
-        .to(state, { view: 1, duration: 0.55, ease: 'power2.inOut' }, 0)
-        .fromTo(state, { route: 0 }, { route: 1, duration: 0.5 }, 0.36)
+        .to(this.copy().nativeElement, { autoAlpha: 0, y: -40, duration: 0.24 }, 0.02)
+        .to(state, { view: 1, duration: 0.65, ease: 'power2.inOut' }, 0)
+        .fromTo(state, { route: 0 }, { route: 1, duration: 0.59 }, 0.43)
         .fromTo(
-          this.route().nativeElement,
+          caption,
           { autoAlpha: 0, y: 24 },
-          { autoAlpha: 1, y: 0, duration: 0.16, ease: 'power2.out' },
-          0.42,
-        )
-        .to({}, { duration: 0.1 });
+          { autoAlpha: 1, y: 0, duration: 0.19, ease: 'power2.out' },
+          0.5,
+        );
+      // Antes de que la cámara baje, el texto de la ruta se retira.
+      if (until) timeline.to(caption, { autoAlpha: 0, y: -40, duration: 0.3 }, MAP_SCROLL);
+      timeline.set({}, {}, length);
     }, section);
+  }
+
+  unpin(): void {
+    this.ctx?.revert();
+    this.ctx = undefined;
+    this.section().nativeElement.classList.remove('is-pinned');
   }
 
   private async start(renderer: TerrainRenderer, section: HTMLElement): Promise<void> {
     try {
-      const heights = await loadTerrain(this.abort.signal);
-      renderer.onFrame = () => this.placeAltitude();
+      const heights = await loadTerrain();
+      if (this.abort.signal.aborted) return;
+      renderer.onFrame.add(() => this.placeLabels());
       if (this.reducedMotion) Object.assign(renderer.state, { rise: 1, route: 1 });
       renderer.setTerrain(heights);
     } catch (error) {
@@ -151,27 +209,63 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
     });
   }
 
-  private placeAltitude(): void {
+  /** Coloca las etiquetas HTML sobre el punto del mapa que les toca. */
+  private placeLabels(): void {
     const { renderer, reading } = this;
     if (!renderer) return;
     const { state } = renderer;
+    const risen = Math.max(0, state.rise * 3 - 2);
+
     const label = this.altitude().nativeElement;
-    const at =
-      reading === null
-        ? renderer.project(TENERIFE.summit[0], TENERIFE.summit[1])
-        : renderer.project(state.lensX, state.lensY);
-    if (!at) return;
     label.textContent = reading === null ? SUMMIT_LABEL : `${Math.round(reading / 10) * 10} m`;
-    label.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-    label.style.opacity = String(Math.max(0, state.rise * 3 - 2) * Math.max(0, 1 - state.view * 4));
+    label.style.opacity = String(risen * Math.max(0, 1 - state.view * 4));
+    this.moveTo(
+      label,
+      reading === null
+        ? renderer.project(...TENERIFE.summit)
+        : renderer.project(state.lensX, state.lensY),
+    );
+
+    const places = this.places().nativeElement;
+    const shown = risen * Math.max(0, 1 - renderer.departure * 4);
+    places.style.opacity = String(shown);
+    places.style.visibility = shown > 0 ? '' : 'hidden';
+    // Más corto en pantallas bajas, para que quepan bajo la cabecera.
+    const tall = Math.min(44, window.innerHeight * 0.045);
+    const stem = tall + (Math.min(18, tall) - tall) * state.view;
+    let ceiling = Infinity;
+    this.placeCells.forEach((cell, i) => {
+      const item = places.children[i] as HTMLElement;
+      const at = renderer.project(...cell);
+      if (!at) return;
+      this.moveTo(item, at);
+      if (PLACES[i].label !== 'above') return;
+      // Las etiquetas de lugares cercanos se apilan: cada tallo salva la anterior.
+      const length = Math.max(stem, at.y - ceiling);
+      item.style.setProperty('--stem', `${length.toFixed(1)}px`);
+      ceiling = at.y - length - this.labelHeight(item);
+    });
+  }
+
+  /** Alto de una etiqueta. Solo cambia con el ancho de la ventana, así que se guarda. */
+  private labelHeight(item: HTMLElement): number {
+    if (this.measured.width !== window.innerWidth) {
+      const height = item.querySelector('a')!.offsetHeight + 4;
+      this.measured = { width: window.innerWidth, height };
+    }
+    return this.measured.height;
+  }
+
+  private moveTo(element: HTMLElement, at: { x: number; y: number } | null): void {
+    if (at) element.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
   }
 
   private removeMap(section: HTMLElement): void {
-    this.ctx?.revert();
+    this.unpin();
     this.renderer?.destroy();
     this.renderer = null;
-    section.classList.remove('has-map', 'is-pinned');
-    ScrollTrigger.refresh();
+    section.classList.remove('has-map');
+    this.mapLost.emit();
   }
 
   ngOnDestroy(): void {

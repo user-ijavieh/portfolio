@@ -1,0 +1,14 @@
+<section class="skills" id="skills" aria-labelledby="skills-title">
+  <div class="skills-sprite">
+    <img src="assets/easter-eggs/pokemon/Ho-Oh_NB.gif" alt="" />
+  </div>
+  <h2 class="section-title" id="skills-title">Tecnologías</h2>
+  <dl class="skills-list">
+    @for (category of skillCategories; track category.title) {
+      <div class="skills-row">
+        <dt>{{ category.title }}</dt>
+        <dd>{{ category.skills.join(', ') }}</dd>
+      </div>
+    }
+  </dl>
+</section>

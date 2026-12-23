@@ -1,7 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
-import { TENERIFE } from './tenerife';
-import { decodeTerrain, heightAt, SEA_SCALE } from './terrain';
+import { TENERIFE } from '../../../../shared/terrain/tenerife';
+import { PLACES } from '../../../../shared/terrain/places';
+import { decodeTerrain, heightAt, SEA_SCALE, toCell } from '../../../../shared/terrain/terrain';
 
 describe('IntroComponent', () => {
   it('muestra el nombre y el acceso a los proyectos sin mapa ni interacción', async () => {
@@ -15,6 +17,7 @@ describe('IntroComponent', () => {
     HTMLCanvasElement.prototype.getContext = () => null;
     const { IntroComponent } = await import('./intro.component');
 
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(IntroComponent);
     await fixture.whenStable();
     const host = fixture.nativeElement as HTMLElement;
@@ -23,6 +26,24 @@ describe('IntroComponent', () => {
     expect(host.querySelector('.intro-cta')?.getAttribute('href')).toBe('#works');
     expect(host.querySelector('.intro')?.classList.contains('has-map')).toBe(false);
     expect(host.querySelector('video, img')).toBeNull();
+  });
+});
+
+describe('toCell', () => {
+  it('sitúa el Teide en la cumbre de la malla', () => {
+    const [x, y] = toCell(-16.6425, 28.2724);
+    expect(Math.abs(x - TENERIFE.summit[0])).toBeLessThan(3);
+    expect(Math.abs(y - TENERIFE.summit[1])).toBeLessThan(3);
+  });
+
+  it('deja todos los lugares dentro del mapa', () => {
+    for (const { lon, lat } of PLACES) {
+      const [x, y] = toCell(lon, lat);
+      expect(x).toBeGreaterThan(0);
+      expect(x).toBeLessThan(TENERIFE.width);
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThan(TENERIFE.height);
+    }
   });
 });
 
