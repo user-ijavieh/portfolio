@@ -1,42 +1,56 @@
-<nav class="nav" #navEl [class.visible]="isVisible" [class.menu-open]="menuOpen">
-  <div class="nav-brand" (click)="scrollToTop()">Javier Remedios</div>
+<header class="nav" [class.is-open]="menuOpen()">
+  <a class="nav-brand" href="#" (click)="toTop($event)">Javier Remedios</a>
 
-  <!-- Desktop links -->
-  <ul class="nav-links nav-links-center">
-    <li><a href="#works" (click)="scrollTo($event, 'works')">Proyectos</a></li>
-    <li><a href="#about" (click)="scrollTo($event, 'about')">Sobre mí</a></li>
-    <li><a href="#experience" (click)="scrollTo($event, 'experience')">Experiencia</a></li>
-    <li><a href="#contact" (click)="scrollTo($event, 'contact')">Contacto</a></li>
-  </ul>
+  <nav class="nav-menu" id="menu" aria-label="Principal">
+    <ul class="nav-sections">
+      @for (section of sections; track section.id) {
+        <li>
+          <a
+            [href]="'#' + section.id"
+            [attr.aria-current]="active() === section.id ? 'true' : null"
+            (click)="goTo($event, section.id)"
+            >{{ section.label }}</a
+          >
+        </li>
+      }
+    </ul>
+    <ul class="nav-contact">
+      <li><a href="mailto:jremedioscolmenares@gmail.com">Correo</a></li>
+      <li>
+        <a href="https://github.com/user-ijavieh" target="_blank" rel="noopener noreferrer"
+          >GitHub</a
+        >
+      </li>
+      <li>
+        <a
+          href="https://www.linkedin.com/in/javier-remedios/"
+          target="_blank"
+          rel="noopener noreferrer"
+          >LinkedIn</a
+        >
+      </li>
+    </ul>
+  </nav>
 
-  <ul class="nav-links nav-links-social">
-    <li><a href="mailto:jremedioscolmenares@gmail.com" target="_blank" rel="noopener noreferrer">Gmail</a></li>
-    <li><a href="https://github.com/user-ijavieh" target="_blank" rel="noopener noreferrer">Github</a></li>
-    <li><a href="https://www.linkedin.com/in/javier-remedios/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
-  </ul>
-
-  <!-- Mobile menu button -->
-  <button class="nav-menu-btn" (click)="toggleMenu()" [class.active]="menuOpen" aria-label="Menú">
-    <span></span>
-    <span></span>
-    <span></span>
+  <button class="nav-theme" type="button" (click)="theme.toggle()">
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <path d="M10 2.75a7.25 7.25 0 0 1 0 14.5z" fill="currentColor" />
+    </svg>
+    <!-- Los dos textos ocupan el mismo hueco: el botón mide siempre lo que el más largo -->
+    <span class="nav-theme-label">
+      <span [class.is-off]="theme.current() === 'light'">Modo claro</span>
+      <span [class.is-off]="theme.current() === 'dark'">Modo oscuro</span>
+    </span>
   </button>
 
-  <!-- Mobile backdrop -->
-  <div class="nav-mobile-backdrop" [class.open]="menuOpen" (click)="closeMenu()"></div>
-
-  <!-- Mobile side drawer -->
-  <div class="nav-mobile-drawer" [class.open]="menuOpen">
-    <ul class="nav-mobile-links">
-      <li><a href="#works" (click)="scrollTo($event, 'works')">Proyectos</a></li>
-      <li><a href="#about" (click)="scrollTo($event, 'about')">Sobre mí</a></li>
-      <li><a href="#experience" (click)="scrollTo($event, 'experience')">Experiencia</a></li>
-      <li><a href="#contact" (click)="scrollTo($event, 'contact')">Contacto</a></li>
-    </ul>
-    <ul class="nav-mobile-social">
-      <li><a href="mailto:jremedioscolmenares@gmail.com" target="_blank" rel="noopener noreferrer">Gmail</a></li>
-      <li><a href="https://github.com/user-ijavieh" target="_blank" rel="noopener noreferrer">Github</a></li>
-      <li><a href="https://www.linkedin.com/in/javier-remedios/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
-    </ul>
-  </div>
-</nav>
+  <button
+    class="nav-toggle"
+    type="button"
+    aria-controls="menu"
+    [attr.aria-expanded]="menuOpen()"
+    (click)="menuOpen.set(!menuOpen())"
+  >
+    {{ menuOpen() ? 'Cerrar' : 'Menú' }}
+  </button>
+</header>

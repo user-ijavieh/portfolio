@@ -1,23 +1,25 @@
 import { TestBed } from '@angular/core/testing';
-import { App } from './app';
+import { provideRouter } from '@angular/router';
 
 describe('App', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [App],
-    }).compileComponents();
+  beforeEach(() => {
+    // jsdom no tiene matchMedia y GSAP lo usa al registrarse.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addListener() {},
+      addEventListener() {},
+    }));
   });
 
-  it('should create the app', () => {
-    const fixture = TestBed.createComponent(App);
-    const app = fixture.componentInstance;
-    expect(app).toBeTruthy();
-  });
-
-  it('should render title', async () => {
+  it('muestra la cabecera con sus secciones y el enlace de salto', async () => {
+    const { App } = await import('./app');
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, portfolio-editorial');
+    const host = fixture.nativeElement as HTMLElement;
+
+    const links = [...host.querySelectorAll('.nav-sections a')].map((a) => a.textContent?.trim());
+    expect(links).toEqual(['Experiencia', 'Sobre mí', 'Proyectos', 'Contacto']);
+    expect(host.querySelector('.skip-link')?.getAttribute('href')).toBe('#contenido');
   });
 });
