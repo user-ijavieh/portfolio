@@ -29,6 +29,8 @@ src/app/
 ├── core/                    # Services and shared business logic
 │   ├── services/
 │   │   ├── animation.service.ts  # GSAP/ScrollTrigger animation management
+│   │   ├── scroll.service.ts     # In-page navigation (aware of the sideways works entrance)
+│   │   ├── theme.service.ts      # Dark/light theme
 │   │   └── data.service.ts       # Project content and data
 │   └── models/
 │       └── project.model.ts      # Project data structure
@@ -41,7 +43,9 @@ src/app/
 │       │   ├── experience/
 │       │   └── contact/
 │       └── home.component.ts # Main orchestrator for scroll animations
+│   └── project/             # Page of each project (/proyectos/:slug)
 ├── shared/                  # Reusable components and directives
+│   ├── terrain/             # Tenerife relief: data, WebGL2 renderer, places
 │   ├── components/
 │   │   ├── navigation/
 │   │   └── footer/
@@ -59,22 +63,41 @@ src/app/
 - Lifecycle methods: `killAll()`, `removeTrigger()` for cleanup
 - Use when adding scroll-triggered animations to components
 
+**Terrain** (`shared/terrain/`), used by the intro and by Experience:
+- `terrain-renderer.ts`: raw WebGL2, no dependencies. GSAP animates `renderer.state`; set `renderer.shot` for a custom camera
+- `public/data/tenerife.bin` and `tenerife.ts` are generated: run `node scripts/build-terrain.mjs`
+- `places.ts`: places marked on the map (lon/lat)
+- Map colors come from the `--map-*` tokens and must be hex
+- Elevation data: EU-DEM (Copernicus) and GMTED2010 (USGS). Keep the on-page credit
+
+**ExperienceComponent**: the career told as a flight over the island, scrubbed by scroll
+- Wide screens (`.is-joined`, 900px and up): it has no map of its own. It flies over the intro's canvas, which stays pinned behind it, through `renderer.director`
+- Narrow screens: its own sticky canvas on the top half, texts pass below. `.home-container` must keep `overflow-x: clip` or sticky breaks
+- Without WebGL2, without the data, or with reduced motion it is a plain list
+
+**ProjectComponent** (`features/project/`): content comes from `data.service.ts`. The card image morphs into the page image through a shared `view-transition-name` (the slug). `ScrollService.returnTo` brings the reader back to the card
+
+**Share preview**: static Open Graph tags in `index.html`, with an absolute URL to `public/images/compartir.jpg`
+
 **IntroComponent** (`features/home/sections/intro/`):
 - Text is plain HTML, visible on load. No click-to-enter, no video, no AI-generated media
-- `terrain-renderer.ts`: raw WebGL2, no dependencies. GSAP animates `renderer.state`
-- `public/data/tenerife.bin` and `tenerife.ts` are generated: run `node scripts/build-terrain.mjs`
-- Elevation data: EU-DEM (Copernicus) and GMTED2010 (USGS). Keep the on-page credit
 - Without WebGL2, or if the download fails, only the text remains
 - With `prefers-reduced-motion` there is no pin: map and route are shown finished
 
 **HomeComponent** (`features/home/home.component.ts`):
-- Composes the sections. After the intro has created its pin, it calls `ScrollTrigger.refresh()` and dispatches `st:ready`
-- Sections below wait for `st:ready` before creating their own ScrollTriggers
+- Order: intro, experience, about, works, skills, contact. The nav list follows the same order (skills has no entry)
+- `build()` creates the pins in page order: intro, flight, about slide. `rebuild()` redoes it when crossing 900px or if the relief is lost
+- About slides in from the right (ScrollTrigger id `about-slide`) over the map. Experience ends with one spare screen (`.stop:last-child`) that keeps the last place still meanwhile; the `.about-stage.slides` margin depends on it
+- After the pins exist, it dispatches `st:ready`: about, works and contact wait for it before creating their ScrollTriggers
+- `MAP_SCROLL` (intro.component.ts) and the `.experience-stage.is-joined` margin (home.component.scss) must stay in step
+- ScrollTriggers inside About must take their start from the `about-slide` trigger, see `about.component.ts`
 
 **Standalone Components**:
 All components use Angular 14+ standalone pattern (no NgModules)
 - `imports: [...]` for dependencies instead of module declarations
 - Standalone services with `providedIn: 'root'`
+
+**Theme**: `index.html` sets `<html data-theme>` before first paint (saved choice, else the system preference). Use the color tokens; never hardcode colors.
 
 **Design Tokens** (`src/styles/_tokens.scss`):
 Referenced by `stylePreprocessorOptions.includePaths` in `angular.json`
@@ -84,17 +107,16 @@ Import tokens with: `@import 'tokens';`
 
 The portfolio uses scroll-driven pin + wipe transitions:
 
-1. **Intro**: Pinned to viewport during scroll (130% scroll distance)
-   - Camera tilts from perspective to top-down while the intro text fades out
-   - A sample route is drawn over the island, with a link to the Rutas Dinámicas card
-   - Then the page scrolls on normally into the works section
+1. **Intro**: pinned for 1.3 screens. The camera goes up to a map view and a sample route is drawn
+2. **Experience**: on the same map, the camera flies down to each place while the texts pass
+3. **About**: slides in from the right over the map, for one screen. From there on, normal scroll
 
-2. **Content Sections**: Below-intro sections (works, about, etc.)
+4. **Content Sections**: the other sections (works, skills, contact)
    - Use `AnimationService.reveal()` with ScrollTrigger
    - Called in `AfterViewInit` lifecycle
    - ScrollTrigger.refresh() is called in HomeComponent after the intro pin to recalculate positions
 
-3. **GSAP Dependencies**: 
+5. **GSAP Dependencies**: 
    - ScrollTrigger plugin is auto-registered in animation.service.ts and home.component.ts
    - Always register before using: `gsap.registerPlugin(ScrollTrigger);`
 

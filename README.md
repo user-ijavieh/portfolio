@@ -7,7 +7,8 @@ Construido con Angular 21 y GSAP.
 
 - **Intro WebGL2** — Relieve real de Tenerife en curvas de nivel, con lente de detalle bajo el cursor y una ruta que se dibuja al bajar
 - **Scroll-driven animations** — Transiciones cinematográficas con GSAP ScrollTrigger (pin, scrub, snap)
-- **Diseño editorial** — Tipografía cuidada, espacio negativo, paleta oscura monocromática
+- **Modo oscuro y claro** — El mapa de noche o un mapa topográfico impreso. Sigue la preferencia del sistema y recuerda el cambio
+- **Diseño editorial** — Tipografía cuidada y espacio negativo
 - **Secciones**: Proyectos, Sobre mí, Experiencia, Contacto
 - **5 proyectos reales**: SmartEconomato, Rutas Dinámicas, Asistente Virtual, GastroIA, PokeApi
 - **Responsive** con soporte para `prefers-reduced-motion`
@@ -50,7 +51,8 @@ src/app/
 - **AnimationService** centralizado para gestionar ScrollTriggers
 - **Design tokens** SCSS para consistencia tipográfica y de color
 - **Intro sin vídeos ni imágenes**: el relieve se genera con `node scripts/build-terrain.mjs` a partir de EU-DEM (Copernicus) y GMTED2010 (USGS), servidos por [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
-- **Overlay hover** en tarjetas de proyectos con descripciones
+- **Una página por proyecto**, a la que la captura de la tarjeta llega creciendo (View Transitions)
+- **La trayectoria es un vuelo** sobre el relieve, de un lugar a otro
 
 ## 📬 Contacto
 
