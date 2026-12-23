@@ -115,6 +115,22 @@
   color: var(--text-muted);
 }
 
+.intro-legend {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: -50% -100%; // el punto del mapa es donde pisa
+  visibility: hidden;
+  pointer-events: none;
+
+  img {
+    display: block;
+    max-width: none;
+    transform-origin: 50% 100%;
+    image-rendering: pixelated;
+  }
+}
+
 .intro-altitude {
   position: absolute;
   // A la izquierda del punto: a la derecha están las etiquetas de los lugares.

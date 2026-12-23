@@ -14,6 +14,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 import { ScrollService } from '../../../../core/services/scroll.service';
 import { ThemeService } from '../../../../core/services/theme.service';
+import { Legends } from './legends';
 import { PLACES } from '../../../../shared/terrain/places';
 import { TENERIFE } from '../../../../shared/terrain/tenerife';
 import { loadTerrain, toCell } from '../../../../shared/terrain/terrain';
@@ -48,6 +49,8 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
   private readonly section = viewChild.required<ElementRef<HTMLElement>>('section');
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly legend = viewChild.required<ElementRef<HTMLElement>>('legend');
+  private readonly sprite = viewChild.required<ElementRef<HTMLImageElement>>('sprite');
   private readonly altitude = viewChild.required<ElementRef<HTMLElement>>('altitude');
   private readonly copy = viewChild.required<ElementRef<HTMLElement>>('copy');
   private readonly places = viewChild.required<ElementRef<HTMLElement>>('places');
@@ -60,6 +63,7 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
   private readonly abort = new AbortController();
   private readonly reducedMotion = this.scroll.reducedMotion;
   private renderer: TerrainRenderer | null = null;
+  private legends?: Legends;
   private ctx?: gsap.Context;
   /** Altitud bajo el cursor; null cuando no está sobre la isla. */
   private reading: number | null = null;
@@ -168,6 +172,15 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
         onUpdate: () => renderer.invalidate(),
       });
     }
+    if (!this.reducedMotion) {
+      this.legends = new Legends(
+        renderer,
+        await loadTerrain(),
+        this.legend().nativeElement,
+        this.sprite().nativeElement,
+      );
+      section.addEventListener('click', this.onClick, { signal: this.abort.signal });
+    }
     section.addEventListener('pointermove', this.onPointerMove, { signal: this.abort.signal });
     section.addEventListener('pointerleave', this.onPointerLeave, { signal: this.abort.signal });
   }
@@ -179,7 +192,21 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
     const y = event.clientY - box.top;
     const hit = this.renderer.pick(x, y);
     this.reading = hit && hit.meters;
+    // La única pista de que ahí se esconde algo.
+    const wakes = !this.isText(event.target) && this.legends?.at(x, y);
+    this.section().nativeElement.style.cursor = wakes ? 'pointer' : '';
     this.follow(hit?.x, hit?.y, (x / box.width) * 2 - 1, (y / box.height) * 2 - 1);
+  };
+
+  /** Los textos y sus enlaces no son mapa, aunque lo tengan detrás. */
+  private isText(target: EventTarget | null): boolean {
+    return !!(target as Element | null)?.closest('a, .intro-copy, .intro-route');
+  }
+
+  private readonly onClick = (event: MouseEvent): void => {
+    if (this.isText(event.target)) return;
+    const box = this.canvas().nativeElement.getBoundingClientRect();
+    void this.legends?.wake(event.clientX - box.left, event.clientY - box.top);
   };
 
   private readonly onPointerLeave = (): void => {
@@ -272,6 +299,7 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
     this.abort.abort();
     this.ctx?.revert();
     if (this.renderer) gsap.killTweensOf(this.renderer.state);
+    this.legends?.destroy();
     this.renderer?.destroy();
   }
 }

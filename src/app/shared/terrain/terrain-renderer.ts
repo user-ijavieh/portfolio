@@ -17,6 +17,23 @@ export interface TerrainState {
   tiltY: number;
 }
 
+/** Cuántos puntos forman la sombra que serpentea por el relieve. */
+const SHADOW_POINTS = 14;
+
+/** Lo que los legendarios le hacen al mapa. En celdas, salvo donde se indica. */
+export interface TerrainEffects {
+  /** Isla nueva. `peak` en metros; con radio 0 no existe. */
+  isle: { x: number; y: number; radius: number; peak: number };
+  /** Silueta bajo el agua. `presence` de 0 a 1; `phase` mueve las ondas. */
+  swim: { x: number; y: number; angle: number; presence: number; phase: number };
+  /** Onda que se abre en el agua. */
+  ripple: { x: number; y: number; radius: number; alpha: number };
+  /** Sombra de algo que vuela: puntos x, y, x, y… de la cabeza a la cola. */
+  shadow: { points: Float32Array; alpha: number };
+  /** Temblor de la cámara, en fracción de pantalla. */
+  shake: number;
+}
+
 /** Colores del mapa, en RGB de 0 a 1. */
 export type Palette = Record<(typeof PALETTE_KEYS)[number], number[]>;
 
@@ -92,28 +109,51 @@ uniform highp sampler2D uHeights;
 const vec2 SIZE = vec2(${W}.0, ${H}.0);
 `;
 
-const TERRAIN_VS = `${COMMON}
+// La isla nueva: positiva dentro, en metros; fuera, distancia a su costa × -10,
+// igual que el resto de la malla. Así basta con quedarse con la mayor de las dos.
+const ISLE = `
+uniform vec4 uIsle;
+float isle(vec2 cell) {
+  vec2 d = cell - uIsle.xy;
+  float r = length(d);
+  if (uIsle.z <= 0.0) return -1e4;
+  float a = atan(d.y, d.x);
+  float shore = uIsle.z * (1.0 + 0.16 * sin(2.0 * a + 0.6) + 0.1 * sin(5.0 * a + 2.0) + 0.05 * sin(11.0 * a));
+  if (r >= shore) return (shore - r) * 10.0;
+  float k = 1.0 - r / shore;
+  float ridge = 1.0 + 0.12 * sin(7.0 * a + 1.3) * (1.0 - k);
+  float crater = max(0.0, 0.17 * uIsle.z - r) * uIsle.w * 0.035;
+  return max(4.0, uIsle.w * pow(k, 1.35) * ridge - crater);
+}
+`;
+
+const TERRAIN_VS = `${COMMON}${ISLE}
 uniform float uRise;
 uniform ivec2 uGrid;
 uniform float uStep;
 out vec2 vCell;
 void main() {
   vCell = min(vec2(gl_VertexID % uGrid.x, gl_VertexID / uGrid.x) * uStep, SIZE - 1.0);
-  float h = max(0.0, textureLod(uHeights, (vCell + 0.5) / SIZE, 0.0).r);
+  float h = max(0.0, max(textureLod(uHeights, (vCell + 0.5) / SIZE, 0.0).r, isle(vCell)));
   vec2 p = (vCell - SIZE * 0.5) / SIZE.x;
   gl_Position = uCamera * vec4(p.x, h * ${METERS_TO_WORLD} * uRise, p.y, 1.0);
 }`;
 
-const TERRAIN_FS = `${COMMON}
+const TERRAIN_FS = `${COMMON}${ISLE}
 uniform float uRise;
 uniform float uDpr;
 uniform vec2 uLens;
 uniform vec3 uSea, uWater, uLow, uHigh, uGlow, uLine, uMajor, uCoast;
+uniform vec4 uSwim;
+uniform float uPhase;
+uniform vec4 uRipple;
+uniform vec2 uShadow[${SHADOW_POINTS}];
+uniform float uShadowAlpha;
 in vec2 vCell;
 out vec4 color;
 
 // B-spline bicúbica con cuatro lecturas: sin ella las curvas salen a trazos.
-float height(vec2 cell) {
+float ground(vec2 cell) {
   vec2 f = fract(cell);
   vec2 i = cell - f + 0.5;
   vec2 g = 1.0 - f;
@@ -132,6 +172,24 @@ float height(vec2 cell) {
   );
 }
 
+float height(vec2 cell) {
+  return max(ground(cell), isle(cell));
+}
+
+float ellipse(vec2 p, vec2 center, vec2 radius) {
+  return length((p - center) / radius) - 1.0;
+}
+
+// Kyogre visto desde arriba, nadando hacia +x: cuerpo, aletas y cola.
+float swimmer(vec2 p) {
+  p.y = abs(p.y);
+  float body = ellipse(p, vec2(2.0, 0.0), vec2(16.0, 7.0));
+  float fin = ellipse(vec2(p.x + p.y * 0.45, p.y), vec2(8.0, 14.0), vec2(6.0, 9.0));
+  float tail = ellipse(p, vec2(-17.0, 0.0), vec2(8.0, 2.6));
+  float fluke = ellipse(vec2(p.x + p.y * 0.5, p.y), vec2(-22.0, 5.0), vec2(3.0, 5.5));
+  return min(min(body, fin), min(tail, fluke));
+}
+
 // Línea de \`px\` de grosor en cada valor entero de v.
 float iso(float v, float px) {
   float d = max(fwidth(v), 1e-5);
@@ -146,8 +204,25 @@ void main() {
 
   // Mar: líneas de agua que se espacian y se apagan al alejarse de la costa.
   float offshore = max(-h, 0.0) / 10.0;
-  float water = iso(sqrt(offshore * 0.42), 1.0) * step(1.2, offshore);
-  vec3 sea = mix(uSea, uWater, water * 0.75 * (1.0 - smoothstep(4.0, 68.0, offshore)));
+  vec2 toSwimmer = vCell - uSwim.xy;
+  float wake = uSwim.w * exp(-dot(toSwimmer, toSwimmer) / 1500.0);
+  float waves = max(0.0, offshore + wake * 2.4 * sin(length(toSwimmer) * 0.42 - uPhase));
+  // Cerca del borde de la malla se apagan, para que no se vean cortadas.
+  vec2 rim = min(vCell, SIZE - vCell);
+  float open = smoothstep(4.0, 45.0, min(rim.x, rim.y));
+  float water = iso(sqrt(waves * 0.42), 1.0) * step(1.2, offshore);
+  float body = 0.0;
+  if (uSwim.w > 0.0) {
+    float s = sin(uSwim.z);
+    float c = cos(uSwim.z);
+    vec2 p = vec2(c * toSwimmer.x + s * toSwimmer.y, c * toSwimmer.y - s * toSwimmer.x);
+    body = (1.0 - smoothstep(-0.25, 0.2, swimmer(p))) * uSwim.w;
+  }
+  vec3 sea = mix(uSea, uWater, body * 0.6);
+  sea = mix(sea, uWater, water * 0.75 * open * (1.0 - smoothstep(4.0, 68.0, offshore)));
+  float ring = distance(vCell, uRipple.xy) - uRipple.z;
+  float rings = iso(ring / 7.0, 1.2) * step(-15.0, ring) * step(ring, 1.0);
+  sea = mix(sea, uWater, rings * uRipple.w * open);
 
   // Tierra: sombreado muy bajo y curvas cada 100 y 500 metros.
   vec2 e = vec2(1.0, 0.0);
@@ -165,8 +240,17 @@ void main() {
   // Al levantarse, las curvas aparecen desde la costa hacia la cumbre.
   land = mix(uSea, land, 1.0 - smoothstep(uRise * 4300.0 - 500.0, uRise * 4300.0, h));
 
-  vec3 c = mix(sea, land, step(0.0, h));
-  color = vec4(mix(c, uCoast, coast * 0.95), 1.0);
+  vec3 c = mix(mix(sea, land, step(0.0, h)), uCoast, coast * 0.95);
+
+  // Sombra de lo que pasa volando: más ancha en la cabeza que en la cola.
+  float dark = 0.0;
+  if (uShadowAlpha > 0.0) {
+    for (int i = 0; i < ${SHADOW_POINTS}; i++) {
+      vec2 d = (vCell - uShadow[i]) / (12.0 - float(i) * 0.6);
+      dark = max(dark, exp(-dot(d, d)));
+    }
+  }
+  color = vec4(c * (1.0 - dark * uShadowAlpha), 1.0);
 }`;
 
 const ROUTE_VS = `${COMMON}
@@ -243,6 +327,15 @@ export class TerrainRenderer {
   /** De 0 a 1, cuánto se ha alejado la cámara de la intro. Apaga la ruta. */
   departure = 0;
 
+  /** Los mueve `legends.ts`. En reposo no cuestan nada. */
+  readonly effects: TerrainEffects = {
+    isle: { x: 0, y: 0, radius: 0, peak: 0 },
+    swim: { x: 0, y: 0, angle: 0, presence: 0, phase: 0 },
+    ripple: { x: 0, y: 0, radius: 0, alpha: 0 },
+    shadow: { points: new Float32Array(SHADOW_POINTS * 2), alpha: 0 },
+    shake: 0,
+  };
+
   /** Se llama después de cada fotograma, con la cámara ya actualizada. */
   readonly onFrame = new Set<() => void>();
 
@@ -308,13 +401,31 @@ export class TerrainRenderer {
     this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 
+  /** Dirección en la que se mira desde un punto del lienzo (px CSS). */
+  private ray(px: number, py: number): number[] {
+    const { right, up, forward, shiftX, shiftY, aspect } = this.camera;
+    const nx = (((px / this.canvas.clientWidth) * 2 - 1 - shiftX) * aspect) / FOCAL;
+    const ny = (1 - (py / this.canvas.clientHeight) * 2 - shiftY) / FOCAL;
+    return forward.map((f, i) => f + right[i] * nx + up[i] * ny);
+  }
+
+  /** Celda de mar bajo un punto del lienzo, o null si es tierra o queda fuera. */
+  pickSea(px: number, py: number): { x: number; y: number } | null {
+    if (!this.heights || !this.camera || this.pick(px, py)) return null;
+    const { eye } = this.camera;
+    const dir = this.ray(px, py);
+    if (dir[1] >= 0) return null;
+    const t = -eye[1] / dir[1];
+    const x = (eye[0] + dir[0] * t) * W + W / 2;
+    const y = (eye[2] + dir[2] * t) * W + H / 2;
+    return x < 0 || y < 0 || x > W - 1 || y > H - 1 ? null : { x, y };
+  }
+
   /** Celda y altura bajo un punto del lienzo (px CSS), o null si es mar. */
   pick(px: number, py: number): { x: number; y: number; meters: number } | null {
     if (!this.heights || !this.camera) return null;
-    const { eye, right, up, forward, shiftX, shiftY, aspect } = this.camera;
-    const nx = (((px / this.canvas.clientWidth) * 2 - 1 - shiftX) * aspect) / FOCAL;
-    const ny = (1 - (py / this.canvas.clientHeight) * 2 - shiftY) / FOCAL;
-    const dir = forward.map((f, i) => f + right[i] * nx + up[i] * ny);
+    const { eye } = this.camera;
+    const dir = this.ray(px, py);
     if (dir[1] >= 0) return null;
 
     const from = (TOP - eye[1]) / dir[1];
@@ -330,17 +441,23 @@ export class TerrainRenderer {
     return null;
   }
 
-  /** Posición en el lienzo (px CSS) de una celda, sobre el terreno. */
-  project(x: number, y: number): { x: number; y: number } | null {
+  /**
+   * Posición en el lienzo (px CSS) de una celda, sobre el terreno o a los metros
+   * que se indiquen. `depth` es la distancia a la cámara, para escalar.
+   */
+  project(x: number, y: number, meters?: number): { x: number; y: number; depth: number } | null {
     if (!this.heights || !this.camera) return null;
     const { eye, right, up, forward, shiftX, shiftY, aspect } = this.camera;
-    const rel = this.toWorld(x, y).map((v, i) => v - eye[i]);
+    const world = this.toWorld(x, y);
+    if (meters !== undefined) world[1] = meters * METERS_TO_WORLD * this.state.rise;
+    const rel = world.map((v, i) => v - eye[i]);
     const depth = dot(rel, forward);
     const nx = (dot(rel, right) * FOCAL) / aspect / depth + shiftX;
     const ny = (dot(rel, up) * FOCAL) / depth + shiftY;
     return {
       x: ((nx + 1) / 2) * this.canvas.clientWidth,
       y: ((1 - ny) / 2) * this.canvas.clientHeight,
+      depth,
     };
   }
 
@@ -366,7 +483,7 @@ export class TerrainRenderer {
       yaw: lerp(-0.3, 0, view) + tiltX * 0.09 * (1 - view),
       pitch: lerp(wide ? 0.3 : 0.42, Math.PI / 2, view) + tiltY * 0.05 * (1 - view),
       shiftX: lerp(start.x, end.x, view),
-      shiftY: lerp(start.y, end.y, view),
+      shiftY: lerp(start.y, end.y, view) + this.effects.shake,
     };
   }
 
@@ -499,6 +616,13 @@ export class TerrainRenderer {
       gl.uniform1f(terrain.at('uStep'), step);
       gl.uniform1f(terrain.at('uDpr'), dpr);
       gl.uniform2f(terrain.at('uLens'), ...this.lens);
+      const { isle, swim, ripple, shadow } = this.effects;
+      gl.uniform4f(terrain.at('uIsle'), isle.x, isle.y, isle.radius, isle.peak);
+      gl.uniform4f(terrain.at('uSwim'), swim.x, swim.y, swim.angle, swim.presence);
+      gl.uniform1f(terrain.at('uPhase'), swim.phase);
+      gl.uniform4f(terrain.at('uRipple'), ripple.x, ripple.y, ripple.radius, ripple.alpha);
+      gl.uniform2fv(terrain.at('uShadow'), shadow.points);
+      gl.uniform1f(terrain.at('uShadowAlpha'), shadow.alpha);
       gl.uniform3fv(terrain.at('uSea'), palette.sea);
       gl.uniform3fv(terrain.at('uWater'), palette.water);
       gl.uniform3fv(terrain.at('uLow'), palette.low);

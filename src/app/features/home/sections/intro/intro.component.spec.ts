@@ -13,6 +13,6 @@ describe('IntroComponent', () => {
     expect(host.querySelector('h1')?.textContent).toContain('Javier');
     expect(host.querySelector('.intro-cta')?.getAttribute('href')).toBe('#works');
     expect(host.querySelector('.intro')?.classList.contains('has-map')).toBe(false);
-    expect(host.querySelector('video, img')).toBeNull();
+    expect(host.querySelector('video, img[src]')).toBeNull();
   });
 });
