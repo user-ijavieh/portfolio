@@ -17,15 +17,18 @@ html {
 }
 
 body {
-  background-color: var(--bg-dark);
-  color: var(--text-light);
+  background-color: var(--bg);
+  color: var(--text);
   font-family: var(--font-main);
   font-weight: 400;
   line-height: 1.6;
   overflow-x: hidden;
 }
 
-h1, h2, h3, .font-display {
+h1,
+h2,
+h3,
+.font-display {
   font-family: var(--font-display);
   font-weight: 400;
   line-height: 1.1;
@@ -47,9 +50,21 @@ img {
   display: block;
 }
 
+// Las secciones reciben el foco al llegar desde el menú, pero no son un control.
+section[tabindex='-1']:focus,
+[id^='proyecto-'][tabindex='-1']:focus {
+  outline: none;
+}
+
+// ScrollTrigger envuelve «Sobre mí» en este div, que tapa Experiencia antes de que
+// entre. Sin esto se quedaría con los clics de lo que haya debajo.
+.pin-spacer-about-slide {
+  pointer-events: none;
+}
+
 ::selection {
   background: var(--accent);
-  color: var(--bg-dark);
+  color: var(--bg);
 }
 
 // Scrollbar
@@ -58,7 +73,7 @@ img {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--bg-dark);
+  background: var(--bg);
 }
 
 ::-webkit-scrollbar-thumb {
@@ -78,5 +93,19 @@ img {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+// Cambio de página: la captura del proyecto viaja de la tarjeta a su página.
+::view-transition-group(*) {
+  animation-duration: 0.45s;
+  animation-timing-function: var(--ease-out-quart);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

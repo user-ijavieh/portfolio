@@ -1,0 +1,47 @@
+// Flecha de los enlaces: se alarga al señalarlos.
+.arrow {
+  display: inline-block;
+  flex: none;
+  position: relative;
+  width: var(--arrow, 5rem);
+  height: 1rem;
+  color: var(--accent);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    transition: transform 0.45s var(--ease-out-expo);
+  }
+
+  &::before {
+    left: 0;
+    width: 100%;
+    height: 2px;
+    margin-top: -1px;
+    background: currentColor;
+    transform: scaleX(0.6);
+    transform-origin: left;
+  }
+
+  &::after {
+    right: 2px;
+    width: 0.65rem;
+    height: 0.65rem;
+    margin-top: -0.325rem;
+    border: solid currentColor;
+    border-width: 2px 2px 0 0;
+    transform: translateX(calc(var(--arrow, 5rem) * -0.4)) rotate(45deg);
+  }
+}
+
+a:is(:hover, :focus-visible) .arrow {
+  &::before {
+    transform: none;
+  }
+
+  &::after {
+    transform: rotate(45deg);
+  }
+}

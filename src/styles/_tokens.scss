@@ -1,24 +1,62 @@
-// Design Tokens — Editorial Dark Portfolio
+// Design Tokens — Editorial Portfolio
 // Single source of truth for colors, typography, spacing, and motion
 
 // ============================================
 // Color System
 // ============================================
+// Oscuro: el mapa de noche. Claro: un mapa topográfico impreso.
+// El tema lo pone index.html en <html data-theme> antes del primer pintado.
+// Los --map-* los lee la intro para pintar el relieve: tienen que ser hex.
 :root {
-  --bg-dark: #050505;
-  --bg-elevated: #0a0a0a;
-  --text-light: #eaeaea;
-  --text-muted: #8a8a8a;
-  --text-dim: #5a5a5a;
-  --accent: #c5a47e;
-  --accent-dim: rgba(197, 164, 126, 0.12);
-  --accent-glow: rgba(197, 164, 126, 0.06);
-  --border-subtle: rgba(234, 234, 234, 0.08);
-  --border-accent: rgba(197, 164, 126, 0.3);
+  color-scheme: dark;
 
-  // OKLCH-tinted neutrals (no pure black/white)
-  --neutral-100: #faf9f7;
-  --neutral-900: #111110;
+  --bg: #050505;
+  --bg-elevated: #0c0c0b;
+  --text: #eaeaea;
+  --text-muted: #aaa6a0;
+  --text-dim: #8d8a85;
+  --accent: #c5a47e;
+  --on-accent: #050505;
+  --route: #7cc0f7;
+  --border-subtle: rgba(234, 234, 234, 0.12);
+  --border-accent: rgba(197, 164, 126, 0.4);
+
+  --map-sea: #050505;
+  --map-water: #56544f;
+  --map-low: #070606;
+  --map-high: #262018;
+  --map-glow: #c5a47e;
+  --map-line: #c5a47e;
+  --map-major: #d9c7ae;
+  --map-coast: #d7c5af;
+  --map-route: #5aaef3;
+  --map-stop: #1c6bbd;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #edf3f5;
+  --bg-elevated: #f8fbfb;
+  --text: #15211f;
+  --text-muted: #43514f;
+  --text-dim: #5a6765;
+  --accent: #8a4a1c;
+  --on-accent: #ffffff;
+  --route: #14599a;
+  --border-subtle: rgba(21, 33, 31, 0.16);
+  --border-accent: rgba(138, 74, 28, 0.4);
+
+  --map-sea: #edf3f5;
+  --map-water: #8fb4c4;
+  --map-low: #d6d2c0;
+  --map-high: #fbfaf3;
+  --map-glow: #fff3c9;
+  --map-line: #a8602c;
+  --map-major: #7c3f14;
+  --map-coast: #2f5566;
+  --map-route: #1767b3;
+  --map-stop: #0f4a86;
 }
 
 // ============================================
