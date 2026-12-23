@@ -7,17 +7,7 @@
 }
 
 .works-header {
-  margin-bottom: 5rem;
-}
-
-.section-label {
-  display: block;
-  font-family: var(--font-main);
-  font-size: var(--text-sm);
-  color: var(--accent);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  margin-bottom: 1rem;
+  margin-bottom: 4rem;
 }
 
 .section-title {
@@ -25,188 +15,96 @@
   font-size: var(--text-4xl);
   font-weight: 400;
   line-height: 1.1;
-  color: var(--text-light);
+  color: var(--text);
   letter-spacing: -0.02em;
 }
 
+// Filas de dos con anchos alternos: 7+5 y luego 5+7.
 .works-grid {
   display: grid;
   grid-template-columns: repeat(12, 1fr);
-  gap: 2rem;
-  row-gap: 5rem;
+  align-items: start;
+  gap: 6rem 2rem;
 }
 
 .work-card {
-  grid-column: span 5;
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  opacity: 0;
-  perspective: 1000px;
+  scroll-margin-top: 170px; // la cabecera y el sprite
+  grid-column: span 7;
 
-  &.featured {
-    grid-column: span 7;
+  &:nth-child(4n + 2),
+  &:nth-child(4n + 3) {
+    grid-column: span 5;
   }
 
-  &.offset {
-    margin-top: 10rem;
+  &:nth-child(even) {
+    margin-top: 6rem;
   }
 }
 
-.work-image-wrapper {
-  position: relative;
-  overflow: hidden;
-  aspect-ratio: 4 / 5;
-  cursor: pointer;
-  border-radius: 0.25rem;
-  transform-style: preserve-3d;
-
-  .work-card.featured & {
-    aspect-ratio: 16 / 10;
-  }
-}
-
+// La proporción de las capturas: se ven enteras.
 .work-image {
-  width: 100%;
-  height: 100%;
-  clip-path: inset(0% 0 0 0);
+  overflow: hidden;
+  aspect-ratio: 1600 / 750;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.25rem;
 
   img {
     width: 100%;
     height: 100%;
     object-fit: cover;
-    will-change: transform;
-    transition: transform 0.8s var(--ease-out-expo);
   }
-}
-
-.work-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(5, 5, 5, 0.55);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 2rem;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.5s ease;
-}
-
-.work-desc {
-  font-size: var(--text-sm);
-  color: var(--text-light);
-  line-height: 1.6;
-  margin-bottom: 1.5rem;
-  max-width: 40ch;
-  opacity: 0;
-  transform: translateY(10px);
-  will-change: transform, opacity;
-  transition: opacity 0.4s ease, transform 0.4s var(--ease-out-expo);
-}
-
-.work-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: var(--text-xs);
-  letter-spacing: 0.15em;
-  text-transform: uppercase;
-  color: var(--accent);
-  opacity: 0;
-  transform: translateY(10px);
-  will-change: transform, opacity;
-  transition: opacity 0.4s ease 0.1s, transform 0.4s var(--ease-out-expo) 0.1s;
-
-  &::after {
-    content: '\2192';
-    transition: transform 0.4s var(--ease-out-expo);
-  }
-}
-
-.work-card:hover .work-cta::after {
-  transform: translateX(4px);
 }
 
 .work-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  will-change: transform, opacity;
+  margin-top: 1.25rem;
 }
 
 .work-title {
   font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  font-weight: 400;
-  color: var(--text-light);
-  letter-spacing: -0.01em;
-  position: relative;
-  display: inline-block;
-  width: fit-content;
-  transition: color 0.4s ease;
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--text);
 
-  &::after {
-    content: '';
-    position: absolute;
-    bottom: -2px;
-    left: 0;
-    width: 0;
-    height: 1px;
-    background: var(--accent);
-    transition: width 0.5s var(--ease-out-expo);
+  a {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 1rem;
+
+    // Toda la tarjeta es zona de clic
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      &::after {
+        outline: 2px solid var(--accent);
+        outline-offset: 8px;
+        border-radius: 0.25rem;
+      }
+    }
   }
-}
-
-.work-card:hover .work-title::after {
-  width: 100%;
 }
 
 .work-details {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-}
-
-.work-category {
-  font-size: var(--text-sm);
+  margin-top: 0.35rem;
+  font-size: var(--text-base);
   color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
-.work-year {
-  font-size: var(--text-sm);
-  color: var(--text-dim);
-}
-
-.work-card.img-right .work-image img {
-  object-position: 5% center;
-}
-
-.work-card.img-left .work-image img {
-  object-position: 65% center;
-}
-
-.work-card:hover {
-  .work-image img {
-    transform: scale(1.05);
-  }
-
-  .work-overlay {
-    opacity: 1;
-  }
-
-  .work-desc {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  .work-cta {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.work-desc {
+  margin-top: 0.75rem;
+  max-width: 56ch;
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  color: var(--text-muted);
+  text-wrap: pretty;
 }
 
 // --- Easter egg: Sprites de Pokémon en las tarjetas ---
@@ -239,23 +137,29 @@
 }
 
 /* ─── Responsive ─── */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
+  .works-header {
+    margin-bottom: 3rem;
+  }
+
   .works-grid {
     grid-template-columns: 1fr;
-    row-gap: 3rem;
+    row-gap: 4.5rem;
   }
 
   .work-card,
-  .work-card.featured {
-    grid-column: span 1;
-  }
-
-  .work-card.offset {
+  .work-card:nth-child(n) {
+    grid-column: auto;
     margin-top: 0;
   }
 
-  .works-header {
-    margin-bottom: 3rem;
+  .work-title {
+    --arrow: 3.5rem;
+    font-size: 1.75rem;
+  }
+
+  .work-desc {
+    font-size: var(--text-base);
   }
 
   .work-sprite {
@@ -263,89 +167,6 @@
 
     img {
       width: 50px;
-    }
-  }
-
-  .work-overlay {
-    opacity: 1;
-    background: rgba(5, 5, 5, 0.4);
-    padding: 1.5rem;
-  }
-
-  .work-desc {
-    opacity: 1;
-    transform: translateY(0);
-    font-size: var(--text-xs);
-    margin-bottom: 1rem;
-  }
-
-  .work-cta {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (max-width: 1023px) and (min-width: 768px) {
-  .works-grid {
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: 3rem;
-  }
-
-  .work-card,
-  .work-card.featured {
-    grid-column: span 1;
-  }
-
-  .work-card.offset {
-    margin-top: 0;
-  }
-
-  .work-sprite {
-    top: -50px;
-
-    img {
-      width: 60px;
-    }
-  }
-
-  .sprite-dragonite {
-    left: 0.5rem;
-  }
-
-  .sprite-oshawott {
-    right: 0.5rem;
-  }
-}
-
-// Reduced motion: contenido siempre visible y accesible
-@media (prefers-reduced-motion: reduce) {
-  .work-card {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-
-  .work-image {
-    clip-path: none !important;
-  }
-
-  .work-meta,
-  .work-desc,
-  .work-cta {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-
-  .work-overlay {
-    opacity: 1;
-    background: rgba(5, 5, 5, 0.7);
-    pointer-events: none;
-  }
-
-  .work-title {
-    color: var(--accent);
-
-    &::after {
-      width: 100%;
     }
   }
 }

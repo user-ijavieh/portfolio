@@ -1,27 +1,28 @@
-<section class="works-section" id="works" #worksSection>
+<section class="works-section" id="works" aria-labelledby="works-title" #worksSection>
   <div class="works-header" #header>
-    <span class="section-label">Proyectos seleccionados</span>
-    <h2 class="section-title">Proyectos recientes</h2>
+    <h2 class="section-title" id="works-title">Proyectos recientes</h2>
   </div>
 
   <div class="works-grid" #grid>
-    @for (project of projects; track project.id; let i = $index) {
-      <article class="work-card" [id]="'proyecto-' + project.id" [class.featured]="i === 0" [class.offset]="i % 2 === 1" [class.img-right]="project.id === '05'" [class.img-left]="project.id === '03'">
-        <div class="work-image-wrapper">
-          <div class="work-image">
-            <img [src]="project.image" [alt]="project.title" loading="lazy">
-          </div>
-          <div class="work-overlay">
-            <p class="work-desc">{{ project.description }}</p>
-            <span class="work-cta">Ver</span>
-          </div>
+    @for (project of projects; track project.id) {
+      <article class="work-card" [id]="'proyecto-' + project.id">
+        <div class="work-image" [style.view-transition-name]="project.slug">
+          <img
+            [src]="project.image"
+            [alt]="'Captura de ' + project.title"
+            width="1600"
+            height="750"
+            loading="lazy"
+          />
         </div>
         <div class="work-meta">
-          <h3 class="work-title">{{ project.title }}</h3>
-          <div class="work-details">
-            <span class="work-category">{{ project.category }}</span>
-            <span class="work-year">{{ project.year }}</span>
-          </div>
+          <h3 class="work-title">
+            <a [routerLink]="['/proyectos', project.slug]"
+              >{{ project.title }} <span class="arrow" aria-hidden="true"></span
+            ></a>
+          </h3>
+          <p class="work-details">{{ project.category }}, {{ project.year }}</p>
+          <p class="work-desc">{{ project.description }}</p>
         </div>
 
         @if (project.id === '02') {
