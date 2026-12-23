@@ -83,6 +83,7 @@ src/app/
 - Text is plain HTML, visible on load. No click-to-enter, no video, no AI-generated media
 - Without WebGL2, or if the download fails, only the text remains
 - With `prefers-reduced-motion` there is no pin: map and route are shown finished
+- `legends.ts`: hidden easter eggs, only on click. The Teide wakes Rayquaza; the sea alternates Groudon (a new island) and Kyogre. They drive `renderer.effects`, computed in the shader. Never two at once, none with reduced motion, and the GIFs load on demand
 
 **HomeComponent** (`features/home/home.component.ts`):
 - Order: intro, experience, about, works, skills, contact. The nav list follows the same order (skills has no entry)

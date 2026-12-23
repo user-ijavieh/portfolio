@@ -12,6 +12,7 @@ Portfolio de un desarrollador fullstack, contado sobre el relieve real de Teneri
 - **La trayectoria es un vuelo.** Al bajar, la cámara va de un lugar a otro mientras se lee cada puesto.
 - **Una página por proyecto.** La captura de la tarjeta crece hasta ser la de su página.
 - **Modo claro y oscuro.** El oscuro es el mapa de noche; el claro, un mapa topográfico impreso.
+- **Algún secreto.** El mapa responde a quien curiosea.
 - **Para todo el mundo.** Se maneja con teclado, respeta a quien pide menos movimiento y se lee igual si el mapa no carga.
 
 Está hecho con Angular 21, TypeScript, GSAP y SCSS. El mapa no usa ninguna librería.
@@ -80,7 +81,7 @@ node scripts/build-terrain.mjs
 ## Créditos
 
 - Relieve: EU-DEM (Copernicus) y GMTED2010 (USGS), servidos por [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/).
-- Los personajes de Pokémon son de Nintendo, Creatures y GAME FREAK, y aparecen como guiño.
+- Los personajes de Pokémon son de Nintendo, Creatures y GAME FREAK, y aparecen como guiño. Los sprites de Groudon, Kyogre y Rayquaza vienen de [PokeAPI](https://github.com/PokeAPI/sprites).
 
 ## Contacto
 
