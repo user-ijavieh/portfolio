@@ -141,7 +141,8 @@ The portfolio uses scroll-driven pin + wipe transitions:
 Tests use **Vitest** (not Jasmine):
 - Test files: `*.spec.ts`
 - Configuration: `tsconfig.spec.json`
-- JSDOM for DOM simulation
+- JSDOM for DOM simulation. `src/test-setup.ts` stubs what it lacks (matchMedia, IntersectionObserver, fonts). There is no WebGL2, so tests see the no-map fallback
+- `app.routes.spec.ts` renders the real pages; `scroll.service.spec.ts` covers the jumps through pinned sections
 - Run all: `npm test`
 - Run specific file: `npm test -- src/path/to/file.spec.ts`
 
