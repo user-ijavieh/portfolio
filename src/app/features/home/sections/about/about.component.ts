@@ -1,21 +1,23 @@
-import { Component, AfterViewInit, ElementRef, ViewChild, OnDestroy } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnDestroy, inject, viewChild } from '@angular/core';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+import { ABOUT_SLIDE, ScrollService } from '../../../../core/services/scroll.service';
 
 gsap.registerPlugin(ScrollTrigger);
 
 @Component({
   selector: 'app-about',
-  standalone: true,
   templateUrl: './about.component.html',
-  styleUrl: './about.component.scss'
+  styleUrl: './about.component.scss',
 })
 export class AboutComponent implements AfterViewInit, OnDestroy {
-  @ViewChild('aboutSection') aboutSection!: ElementRef;
-  @ViewChild('textLayer') textLayer!: ElementRef;
-  @ViewChild('imageLayer') imageLayer!: ElementRef;
-  @ViewChild('title') title!: ElementRef;
-  @ViewChild('stats') stats!: ElementRef;
+  private readonly scroll = inject(ScrollService);
+  private readonly aboutSection = viewChild.required<ElementRef<HTMLElement>>('aboutSection');
+  private readonly textLayer = viewChild.required<ElementRef<HTMLElement>>('textLayer');
+  private readonly imageLayer = viewChild.required<ElementRef<HTMLElement>>('imageLayer');
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
+  private readonly sprites = viewChild.required<ElementRef<HTMLElement>>('sprites');
 
   private ctx: gsap.Context | null = null;
 
@@ -24,132 +26,93 @@ export class AboutComponent implements AfterViewInit, OnDestroy {
   }
 
   private initAnimations(): void {
-    if (this.ctx) return;
-    const section = this.aboutSection.nativeElement;
+    if (this.ctx || this.scroll.reducedMotion) return;
+    const section = this.aboutSection().nativeElement;
+    const image = this.imageLayer().nativeElement;
 
     this.ctx = gsap.context(() => {
-      const tl = gsap.timeline({
+      // Si la sección entra de lado, esa ya es su aparición.
+      if (!ScrollTrigger.getById(ABOUT_SLIDE)) this.appear(section, image);
+
+      gsap.to(image.querySelector('img'), {
+        y: -40,
+        ease: 'none',
+        scrollTrigger: { trigger: section, start: 'top bottom', end: 'bottom top', scrub: 1 },
+      });
+    });
+    // El ancho del texto depende de la tipografía: se mide cuando ya ha cargado.
+    void document.fonts.ready.then(() => this.ctx?.add(() => this.catchMetapod()));
+  }
+
+  private appear(section: HTMLElement, image: HTMLElement): void {
+    gsap
+      .timeline({
         scrollTrigger: {
           trigger: section,
           start: 'top 72%',
-          toggleActions: 'play none none reset'
-        }
-      });
-
-      // 1. Architectural entry: text layer (clip-path reveal)
-      tl.from(this.textLayer.nativeElement, {
+          toggleActions: 'play none none reset',
+        },
+      })
+      .from(this.textLayer().nativeElement, {
         x: -60,
         opacity: 0,
-        clipPath: 'inset(0 100% 0 0)',
         duration: 1.2,
-        ease: 'power3.inOut'
-      });
-
-      // 2. Architectural entry: image (scale + slight rotation)
-      tl.from(this.imageLayer.nativeElement, {
-        scale: 0.8,
-        rotation: 2,
-        opacity: 0,
-        duration: 1.4,
-        ease: 'power3.out'
-      }, '-=0.9');
-
-      // 3. Stagger Reveal: title words appear one by one
-      if (this.title?.nativeElement) {
-        const words = this.title.nativeElement.querySelectorAll('.word');
-        if (words.length) {
-          tl.from(words, {
-            y: 40,
-            opacity: 0,
-            duration: 0.8,
-            stagger: 0.12,
-            ease: 'power3.out'
-          }, '-=0.8');
-        }
-      }
-
-      // 4. Syntax Highlight: keywords light up
-      const keywords = section.querySelectorAll('.keyword');
-      if (keywords.length) {
-        this.initSyntaxHighlight(Array.from(keywords) as HTMLElement[]);
-      }
-
-      // 5. Stagger Slide Up: stats rise from below
-      if (this.stats?.nativeElement) {
-        const statItems = this.stats.nativeElement.querySelectorAll('.stat-item');
-        if (statItems.length) {
-          this.initStaggerSlideUp(Array.from(statItems) as HTMLElement[]);
-        }
-      }
-
-      // 6. Parallax on image
-      const img = this.imageLayer.nativeElement.querySelector('img');
-      if (img) {
-        gsap.to(img, {
-          y: -40,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: section,
-            start: 'top bottom',
-            end: 'bottom top',
-            scrub: 1
-          }
-        });
-      }
-    });
+        ease: 'power3.inOut',
+      })
+      .from(
+        image,
+        { scale: 0.8, rotation: 2, opacity: 0, duration: 1.4, ease: 'power3.out' },
+        '-=0.9',
+      )
+      .from(
+        this.title().nativeElement.querySelectorAll('.word'),
+        { y: 40, opacity: 0, duration: 0.8, stagger: 0.12, ease: 'power3.out' },
+        '-=0.8',
+      );
   }
 
-  // ============================================
-  // Stagger Reveal (title words)
-  // ============================================
-  private initStaggerReveal(words: HTMLElement[]): void {
-    gsap.from(words, {
-      y: 40,
-      opacity: 0,
-      duration: 0.8,
-      stagger: 0.12,
-      ease: 'power3.out',
-      scrollTrigger: {
-        trigger: this.title.nativeElement,
-        start: 'top 75%',
-        toggleActions: 'play none none reset'
-      }
-    });
-  }
+  /** Como en los juegos: el entrenador ve algo, salta la exclamación y sale corriendo. */
+  private catchMetapod(): void {
+    const sprites = this.sprites().nativeElement;
+    const trainer = sprites.querySelector('.sprite-trainer')!;
+    const alert = sprites.querySelector('.sprite-alert');
+    const metapod = sprites.querySelector('.sprite-pokemon');
 
-  // ============================================
-  // Syntax Highlight
-  // ============================================
-  private initSyntaxHighlight(elements: HTMLElement[]): void {
-    elements.forEach(el => {
-      ScrollTrigger.create({
-        trigger: el,
-        start: 'top 82%',
-        onEnter: () => el.classList.add('highlighted'),
-        onLeaveBack: () => el.classList.remove('highlighted')
-      });
-    });
-  }
+    // Sale del extremo izquierdo del texto, así siempre pisa su borde.
+    const floor = sprites.parentElement!.getBoundingClientRect();
+    const run = trainer.getBoundingClientRect().left - floor.left;
+    const duration = run / 230;
+    const hops = Math.max(1, Math.round(duration / 0.16)) * 2 - 1; // impar: acaba en el suelo
 
-  // ============================================
-  // Stagger Slide Up (stats)
-  // ============================================
-  private initStaggerSlideUp(items: HTMLElement[]): void {
-    gsap.from(items, {
-      y: 50,
-      opacity: 0,
-      duration: 0.9,
-      stagger: 0.15,
-      ease: 'power3.out',
-      scrollTrigger: {
-        trigger: this.stats.nativeElement,
-        start: 'top 82%',
-        toggleActions: 'play none none reset'
-      }
-    });
+    gsap.set(trainer, { x: -run });
+    gsap
+      .timeline({
+        scrollTrigger: {
+          trigger: sprites,
+          // Cuando el panel ya casi ha llegado; si no entra de lado, al asomar.
+          start: () => {
+            const slide = ScrollTrigger.getById(ABOUT_SLIDE);
+            return slide ? slide.end - (slide.end - slide.start) * 0.15 : 'top 75%';
+          },
+          once: true,
+        },
+      })
+      .fromTo(
+        alert,
+        { autoAlpha: 0, scale: 0 },
+        { autoAlpha: 1, scale: 1, duration: 0.2, ease: 'back.out(3)' },
+        ScrollTrigger.getById(ABOUT_SLIDE) ? 0.7 : 1.6,
+      )
+      .to(trainer, { y: -8, duration: 0.12, ease: 'power2.out', yoyo: true, repeat: 1 }, '<')
+      .to(alert, { autoAlpha: 0, duration: 0.1 }, '+=0.5')
+      .to(trainer, { x: 0, duration, ease: `steps(${Math.round(run / 16)})` })
+      .to(trainer, { y: -5, duration: duration / (hops + 1), yoyo: true, repeat: hops }, '<')
+      .to(metapod, { x: 14, duration: 0.35, ease: 'power2.out' }, '-=0.12')
+      .to(metapod, { y: -8, duration: 0.17, ease: 'power2.out', yoyo: true, repeat: 1 }, '<');
   }
 
   ngOnDestroy(): void {
     this.ctx?.revert();
+    this.ctx = null;
   }
 }

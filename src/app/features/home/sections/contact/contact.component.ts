@@ -1,6 +1,7 @@
-import { Component, AfterViewInit, ElementRef, ViewChild, OnDestroy } from '@angular/core';
+import { Component, AfterViewInit, ElementRef, ViewChild, OnDestroy, inject } from '@angular/core';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { ScrollService } from '../../../../core/services/scroll.service';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -8,16 +9,16 @@ gsap.registerPlugin(ScrollTrigger);
   selector: 'app-contact',
   standalone: true,
   templateUrl: './contact.component.html',
-  styleUrl: './contact.component.scss'
+  styleUrl: './contact.component.scss',
 })
 export class ContactComponent implements AfterViewInit, OnDestroy {
   @ViewChild('contactSection') contactSection!: ElementRef;
-  @ViewChild('label') label!: ElementRef;
   @ViewChild('title') title!: ElementRef;
   @ViewChild('desc') desc!: ElementRef;
   @ViewChild('email') email!: ElementRef;
   @ViewChild('links') links!: ElementRef;
 
+  private readonly scroll = inject(ScrollService);
   private ctx: gsap.Context | null = null;
 
   ngAfterViewInit(): void {
@@ -25,16 +26,15 @@ export class ContactComponent implements AfterViewInit, OnDestroy {
   }
 
   private initAnimations(): void {
-    if (this.ctx) return;
+    if (this.ctx || this.scroll.reducedMotion) return;
     const section = this.contactSection.nativeElement;
 
     this.ctx = gsap.context(() => {
       const elements = [
-        this.label.nativeElement,
         this.title.nativeElement,
         this.desc.nativeElement,
         this.email.nativeElement,
-        this.links.nativeElement
+        this.links.nativeElement,
       ];
 
       gsap.from(elements, {
@@ -46,8 +46,8 @@ export class ContactComponent implements AfterViewInit, OnDestroy {
         scrollTrigger: {
           trigger: section,
           start: 'top 75%',
-          toggleActions: 'play none none reset'
-        }
+          toggleActions: 'play none none reset',
+        },
       });
     });
   }
