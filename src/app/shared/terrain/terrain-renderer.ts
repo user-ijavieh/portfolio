@@ -1,0 +1,592 @@
+import { TENERIFE } from './tenerife';
+import { heightAt } from './terrain';
+
+/** Lo que cambia entre fotogramas. Lo anima GSAP desde el componente. */
+export interface TerrainState {
+  /** 0 = mapa plano, 1 = relieve levantado. */
+  rise: number;
+  /** 0 = vista en perspectiva, 1 = vista cenital. */
+  view: number;
+  /** Parte de la ruta ya dibujada, de 0 a 1. */
+  route: number;
+  /** Centro de la lente de detalle, en celdas. */
+  lensX: number;
+  lensY: number;
+  /** Desvío de la cámara con el cursor, de -1 a 1. */
+  tiltX: number;
+  tiltY: number;
+}
+
+/** Colores del mapa, en RGB de 0 a 1. */
+export type Palette = Record<(typeof PALETTE_KEYS)[number], number[]>;
+
+const PALETTE_KEYS = [
+  'sea',
+  'water',
+  'low',
+  'high',
+  'glow',
+  'line',
+  'major',
+  'coast',
+  'route',
+  'stop',
+] as const;
+
+/** Lee los tokens --map-* (en hexadecimal) del tema activo. */
+export function readPalette(element: HTMLElement): Palette {
+  const style = getComputedStyle(element);
+  const entries = PALETTE_KEYS.map((key) => {
+    const hex = parseInt(style.getPropertyValue(`--map-${key}`).trim().slice(1), 16) || 0;
+    return [key, [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]];
+  });
+  return Object.fromEntries(entries) as Palette;
+}
+
+/** Un encuadre: a qué celda mira la cámara y desde dónde. */
+export interface Shot {
+  x: number;
+  y: number;
+  /** Altura del punto al que mira, en metros. */
+  height: number;
+  dist: number;
+  /** 0 mira al norte; crece hacia el oeste. */
+  yaw: number;
+  /** 0 a ras de suelo, π/2 desde arriba. */
+  pitch: number;
+  /** Desplazamiento en pantalla, de -1 a 1. */
+  shiftX: number;
+  shiftY: number;
+  /** Centro de la lente de detalle, si no es el que marca el cursor. */
+  lens?: [number, number];
+}
+
+interface Camera {
+  eye: number[];
+  right: number[];
+  up: number[];
+  forward: number[];
+  shiftX: number;
+  shiftY: number;
+  aspect: number;
+}
+
+const W = TENERIFE.width;
+const H = TENERIFE.height;
+const FOCAL = 1 / Math.tan((28 * Math.PI) / 360);
+const NEAR = 0.1;
+const FAR = 12;
+const EXAGGERATION = 3;
+const METERS_TO_WORLD = EXAGGERATION / (TENERIFE.cellMeters * W);
+const TOP = 3800 * METERS_TO_WORLD;
+/** Tamaño de la isla en unidades de mundo (la malla mide 1 de ancho). */
+const ISLAND = { width: 0.77, height: 0.65, x: 350, y: 308 };
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+const COMMON = `#version 300 es
+precision highp float;
+uniform mat4 uCamera;
+uniform highp sampler2D uHeights;
+const vec2 SIZE = vec2(${W}.0, ${H}.0);
+`;
+
+const TERRAIN_VS = `${COMMON}
+uniform float uRise;
+uniform ivec2 uGrid;
+uniform float uStep;
+out vec2 vCell;
+void main() {
+  vCell = min(vec2(gl_VertexID % uGrid.x, gl_VertexID / uGrid.x) * uStep, SIZE - 1.0);
+  float h = max(0.0, textureLod(uHeights, (vCell + 0.5) / SIZE, 0.0).r);
+  vec2 p = (vCell - SIZE * 0.5) / SIZE.x;
+  gl_Position = uCamera * vec4(p.x, h * ${METERS_TO_WORLD} * uRise, p.y, 1.0);
+}`;
+
+const TERRAIN_FS = `${COMMON}
+uniform float uRise;
+uniform float uDpr;
+uniform vec2 uLens;
+uniform vec3 uSea, uWater, uLow, uHigh, uGlow, uLine, uMajor, uCoast;
+in vec2 vCell;
+out vec4 color;
+
+// B-spline bicúbica con cuatro lecturas: sin ella las curvas salen a trazos.
+float height(vec2 cell) {
+  vec2 f = fract(cell);
+  vec2 i = cell - f + 0.5;
+  vec2 g = 1.0 - f;
+  vec2 w0 = g * g * g / 6.0;
+  vec2 w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0;
+  vec2 w3 = f * f * f / 6.0;
+  vec2 w2 = 1.0 - w0 - w1 - w3;
+  vec2 s0 = w0 + w1;
+  vec2 s1 = w2 + w3;
+  vec2 a = (i - 1.0 + w1 / s0) / SIZE;
+  vec2 b = (i + 1.0 + w3 / s1) / SIZE;
+  return mix(
+    mix(texture(uHeights, b).r, texture(uHeights, vec2(a.x, b.y)).r, s0.x),
+    mix(texture(uHeights, vec2(b.x, a.y)).r, texture(uHeights, a).r, s0.x),
+    s0.y
+  );
+}
+
+// Línea de \`px\` de grosor en cada valor entero de v.
+float iso(float v, float px) {
+  float d = max(fwidth(v), 1e-5);
+  float dist = abs(fract(v - 0.5) - 0.5) / d;
+  float w = px * uDpr * 0.5;
+  return (1.0 - smoothstep(w - 0.5, w + 0.5, dist)) * (1.0 - smoothstep(0.3, 0.85, d));
+}
+
+void main() {
+  float h = height(vCell);
+  float coast = 1.0 - smoothstep(0.4 * uDpr, 0.4 * uDpr + 1.0, abs(h) / max(fwidth(h), 1e-5));
+
+  // Mar: líneas de agua que se espacian y se apagan al alejarse de la costa.
+  float offshore = max(-h, 0.0) / 10.0;
+  float water = iso(sqrt(offshore * 0.42), 1.0) * step(1.2, offshore);
+  vec3 sea = mix(uSea, uWater, water * 0.75 * (1.0 - smoothstep(4.0, 68.0, offshore)));
+
+  // Tierra: sombreado muy bajo y curvas cada 100 y 500 metros.
+  vec2 e = vec2(1.0, 0.0);
+  vec2 slope = vec2(height(vCell + e.xy) - height(vCell - e.xy), height(vCell + e.yx) - height(vCell - e.yx));
+  vec3 n = normalize(vec3(-slope.x, ${(2 * TENERIFE.cellMeters) / EXAGGERATION}, -slope.y));
+  float shade = clamp(dot(n, normalize(vec3(-0.6, 0.65, -0.45))), 0.0, 1.0);
+
+  float lens = exp(-pow(distance(vCell, uLens) / 62.0, 2.0) * 1.6);
+  vec3 land = mix(uLow, uHigh, shade * shade);
+  land = mix(land, uGlow, lens * (0.05 + 0.18 * shade * shade));
+  land = mix(land, uLine, iso(h / 20.0, 0.9) * lens * 0.55);
+  land = mix(land, uLine, iso(h / 100.0, 1.0) * (0.42 + 0.4 * lens));
+  land = mix(land, uMajor, iso(h / 500.0, 1.3) * 0.9);
+
+  // Al levantarse, las curvas aparecen desde la costa hacia la cumbre.
+  land = mix(uSea, land, 1.0 - smoothstep(uRise * 4300.0 - 500.0, uRise * 4300.0, h));
+
+  vec3 c = mix(sea, land, step(0.0, h));
+  color = vec4(mix(c, uCoast, coast * 0.95), 1.0);
+}`;
+
+const ROUTE_VS = `${COMMON}
+uniform vec2 uViewport;
+uniform float uWidth;
+layout(location = 0) in vec3 aPrev;
+layout(location = 1) in vec3 aPoint;
+layout(location = 2) in vec3 aNext;
+layout(location = 3) in vec2 aSide;
+out vec2 vSide;
+vec2 screen(vec4 p) { return p.xy / p.w * uViewport; }
+void main() {
+  vec4 p = uCamera * vec4(aPoint, 1.0);
+  vec2 dir = screen(uCamera * vec4(aNext, 1.0)) - screen(uCamera * vec4(aPrev, 1.0));
+  vec2 normal = normalize(vec2(-dir.y, dir.x) + 1e-6);
+  p.xy += normal * aSide.x * uWidth / uViewport * p.w;
+  p.z -= 0.004 * p.w;
+  vSide = aSide;
+  gl_Position = p;
+}`;
+
+const ROUTE_FS = `${COMMON}
+uniform float uProgress;
+uniform vec3 uRoute;
+uniform float uAlpha;
+in vec2 vSide;
+out vec4 color;
+void main() {
+  if (vSide.y > uProgress) discard;
+  float edge = 1.0 - smoothstep(1.0 - fwidth(vSide.x) * 1.5, 1.0, abs(vSide.x));
+  color = vec4(uRoute, edge * uAlpha);
+}`;
+
+const STOP_VS = `${COMMON}
+uniform float uProgress;
+uniform float uWidth;
+layout(location = 0) in vec4 aStop;
+void main() {
+  gl_Position = uCamera * vec4(aStop.xyz, 1.0);
+  gl_Position.z -= 0.006 * gl_Position.w;
+  float shown = smoothstep(aStop.w, aStop.w + 0.02, uProgress * 1.02);
+  gl_PointSize = max(1.0, uWidth * shown);
+  if (shown <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+}`;
+
+const STOP_FS = `${COMMON}
+uniform vec3 uStop;
+uniform float uAlpha;
+out vec4 color;
+void main() {
+  float r = length(gl_PointCoord - 0.5) * 2.0;
+  float aa = fwidth(r);
+  vec3 c = mix(vec3(0.98), uStop, smoothstep(0.52 - aa, 0.52 + aa, r));
+  color = vec4(c, (1.0 - smoothstep(1.0 - aa, 1.0, r)) * uAlpha);
+}`;
+
+export class TerrainRenderer {
+  readonly state: TerrainState = {
+    rise: 0,
+    view: 0,
+    route: 0,
+    lensX: TENERIFE.summit[0],
+    lensY: TENERIFE.summit[1],
+    tiltX: 0,
+    tiltY: 0,
+  };
+
+  /**
+   * Quien dirige la cámara fuera de la intro. En cada fotograma recibe el
+   * encuadre de la intro, para poder salir de él sin saltos, y devuelve el suyo.
+   */
+  director: ((intro: Shot) => Shot) | null = null;
+
+  /** De 0 a 1, cuánto se ha alejado la cámara de la intro. Apaga la ruta. */
+  departure = 0;
+
+  /** Se llama después de cada fotograma, con la cámara ya actualizada. */
+  readonly onFrame = new Set<() => void>();
+
+  private palette!: Palette;
+  private heights?: Float32Array;
+  private camera!: Camera;
+  private lens: [number, number] = [0, 0];
+  private frame = 0;
+  private visible = true;
+  private draw?: () => void;
+  private readonly observers: { disconnect(): void }[] = [];
+
+  /** Devuelve null si el navegador no tiene WebGL2. */
+  static create(canvas: HTMLCanvasElement): TerrainRenderer | null {
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: true });
+    return gl && new TerrainRenderer(canvas, gl);
+  }
+
+  private constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly gl: WebGL2RenderingContext,
+  ) {
+    const resize = new ResizeObserver(() => this.invalidate());
+    resize.observe(canvas);
+    const visibility = new IntersectionObserver(([entry]) => {
+      this.visible = entry.isIntersecting;
+      this.invalidate();
+    });
+    visibility.observe(canvas);
+    this.observers.push(resize, visibility);
+    canvas.addEventListener('webglcontextlost', this.onLost);
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
+  }
+
+  setPalette(palette: Palette): void {
+    this.palette = palette;
+    this.invalidate();
+  }
+
+  setTerrain(heights: Float32Array): void {
+    this.heights = heights;
+    this.draw = this.build(heights);
+    this.invalidate();
+  }
+
+  /** Pide un fotograma. Si nada cambia, no se dibuja nada. */
+  invalidate(): void {
+    if (this.frame || !this.visible || !this.draw) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render();
+    });
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.frame);
+    this.draw = undefined;
+    this.observers.forEach((o) => o.disconnect());
+    this.canvas.removeEventListener('webglcontextlost', this.onLost);
+    this.canvas.removeEventListener('webglcontextrestored', this.onRestored);
+    // Un lienzo opaco sin contexto se pinta de blanco: mejor no enseñarlo.
+    this.canvas.style.visibility = 'hidden';
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
+  /** Celda y altura bajo un punto del lienzo (px CSS), o null si es mar. */
+  pick(px: number, py: number): { x: number; y: number; meters: number } | null {
+    if (!this.heights || !this.camera) return null;
+    const { eye, right, up, forward, shiftX, shiftY, aspect } = this.camera;
+    const nx = (((px / this.canvas.clientWidth) * 2 - 1 - shiftX) * aspect) / FOCAL;
+    const ny = (1 - (py / this.canvas.clientHeight) * 2 - shiftY) / FOCAL;
+    const dir = forward.map((f, i) => f + right[i] * nx + up[i] * ny);
+    if (dir[1] >= 0) return null;
+
+    const from = (TOP - eye[1]) / dir[1];
+    const to = -eye[1] / dir[1];
+    for (let i = 0; i <= 120; i++) {
+      const t = lerp(from, to, i / 120);
+      const x = (eye[0] + dir[0] * t) * W + W / 2;
+      const y = (eye[2] + dir[2] * t) * W + H / 2;
+      if (x < 0 || y < 0 || x > W - 1 || y > H - 1) continue;
+      const meters = heightAt(this.heights, x, y);
+      if (meters > 0 && eye[1] + dir[1] * t <= meters * METERS_TO_WORLD) return { x, y, meters };
+    }
+    return null;
+  }
+
+  /** Posición en el lienzo (px CSS) de una celda, sobre el terreno. */
+  project(x: number, y: number): { x: number; y: number } | null {
+    if (!this.heights || !this.camera) return null;
+    const { eye, right, up, forward, shiftX, shiftY, aspect } = this.camera;
+    const rel = this.toWorld(x, y).map((v, i) => v - eye[i]);
+    const depth = dot(rel, forward);
+    const nx = (dot(rel, right) * FOCAL) / aspect / depth + shiftX;
+    const ny = (dot(rel, up) * FOCAL) / depth + shiftY;
+    return {
+      x: ((nx + 1) / 2) * this.canvas.clientWidth,
+      y: ((1 - ny) / 2) * this.canvas.clientHeight,
+    };
+  }
+
+  private toWorld(x: number, y: number, lift = 0): number[] {
+    const meters = Math.max(0, heightAt(this.heights!, x, y)) + lift;
+    return [(x - W / 2) / W, meters * METERS_TO_WORLD * this.state.rise, (y - H / 2) / W];
+  }
+
+  private introShot(aspect: number): Shot {
+    const { view, tiltX, tiltY } = this.state;
+    const wide = aspect > 1.05;
+    // Fracción de la pantalla que ocupa la isla y hueco que se deja para el texto.
+    const start = wide ? { w: 0.8, h: 1.5, x: 0.29, y: 0.2 } : { w: 0.94, h: 1, x: 0.02, y: 0.36 };
+    const end = wide ? { w: 0.55, h: 0.76, x: 0.3, y: -0.05 } : { w: 0.78, h: 0.44, x: 0, y: 0.3 };
+    const fit = (f: { w: number; h: number }) =>
+      Math.max((ISLAND.width * FOCAL) / (2 * aspect * f.w), (ISLAND.height * FOCAL) / (2 * f.h));
+
+    return {
+      x: ISLAND.x,
+      y: ISLAND.y,
+      height: (0.02 * (1 - view)) / METERS_TO_WORLD,
+      dist: lerp(fit(start), fit(end), view),
+      yaw: lerp(-0.3, 0, view) + tiltX * 0.09 * (1 - view),
+      pitch: lerp(wide ? 0.3 : 0.42, Math.PI / 2, view) + tiltY * 0.05 * (1 - view),
+      shiftX: lerp(start.x, end.x, view),
+      shiftY: lerp(start.y, end.y, view),
+    };
+  }
+
+  private updateCamera(): Camera {
+    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    const intro = this.introShot(aspect);
+    const shot = this.director?.(intro) ?? intro;
+    const { x, y, height, dist, yaw, pitch, shiftX, shiftY } = shot;
+    this.lens = shot.lens ?? [this.state.lensX, this.state.lensY];
+    const target = [(x - W / 2) / W, height * METERS_TO_WORLD, (y - H / 2) / W];
+    const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
+    const forward = [-sy * cp, -sp, -cy * cp];
+    return {
+      eye: target.map((v, i) => v - forward[i] * dist),
+      right: [cy, 0, -sy],
+      up: [-sy * sp, cp, -cy * sp],
+      forward,
+      shiftX,
+      shiftY,
+      aspect,
+    };
+  }
+
+  private cameraMatrix(): Float32Array {
+    const { eye, right, up, forward, shiftX, shiftY, aspect } = this.camera;
+    const a = (FAR + NEAR) / (FAR - NEAR);
+    const b = (-2 * FAR * NEAR) / (FAR - NEAR);
+    const m = new Float32Array(16);
+    for (let i = 0; i < 3; i++) {
+      m[i * 4] = (right[i] * FOCAL) / aspect + forward[i] * shiftX;
+      m[i * 4 + 1] = up[i] * FOCAL + forward[i] * shiftY;
+      m[i * 4 + 2] = forward[i] * a;
+      m[i * 4 + 3] = forward[i];
+    }
+    const ez = dot(eye, forward);
+    m[12] = (-dot(eye, right) * FOCAL) / aspect - ez * shiftX;
+    m[13] = -dot(eye, up) * FOCAL - ez * shiftY;
+    m[14] = -ez * a + b;
+    m[15] = -ez;
+    return m;
+  }
+
+  private render(): void {
+    const { canvas, gl } = this;
+    if (!this.draw || !canvas.clientWidth || gl.isContextLost()) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.round(canvas.clientWidth * dpr);
+    const height = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    this.camera = this.updateCamera();
+    gl.viewport(0, 0, width, height);
+    this.draw();
+    this.onFrame.forEach((listener) => listener());
+  }
+
+  /** Sube la geometría a la GPU y devuelve la función que dibuja un fotograma. */
+  private build(heights: Float32Array): () => void {
+    const { gl, state } = this;
+
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, W, H, 0, gl.RED, gl.FLOAT, heights);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    // Terreno
+    const step = this.canvas.clientWidth < 768 ? 3 : 2;
+    const cols = Math.ceil((W - 1) / step) + 1;
+    const rows = Math.ceil((H - 1) / step) + 1;
+    const index = new Uint32Array((cols - 1) * (rows - 1) * 6);
+    for (let y = 0, k = 0; y < rows - 1; y++) {
+      for (let x = 0; x < cols - 1; x++) {
+        const i = y * cols + x;
+        index.set([i, i + cols, i + 1, i + 1, i + cols, i + cols + 1], k);
+        k += 6;
+      }
+    }
+    const terrain = this.program(TERRAIN_VS, TERRAIN_FS);
+    const terrainVao = gl.createVertexArray();
+    gl.bindVertexArray(terrainVao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW);
+
+    // Ruta: una cinta con dos vértices por punto
+    const flat = TENERIFE.route;
+    const rise = state.rise;
+    state.rise = 1; // las posiciones se calculan con el relieve ya levantado
+    const points: number[][] = [];
+    for (let i = 0; i < flat.length; i += 2) points.push(this.toWorld(flat[i], flat[i + 1], 25));
+    state.rise = rise;
+
+    const along = [0];
+    for (let i = 1; i < points.length; i++) {
+      const [p, q] = [points[i - 1], points[i]];
+      along.push(along[i - 1] + Math.hypot(q[0] - p[0], q[2] - p[2]));
+    }
+    const total = along[along.length - 1];
+    const ribbon = points.flatMap((p, i) => {
+      const prev = points[Math.max(0, i - 1)];
+      const next = points[Math.min(points.length - 1, i + 1)];
+      const t = along[i] / total;
+      return [...prev, ...p, ...next, -1, t, ...prev, ...p, ...next, 1, t];
+    });
+    const route = this.program(ROUTE_VS, ROUTE_FS);
+    const routeVao = this.attributes(ribbon, [3, 3, 3, 2]);
+
+    const stops = TENERIFE.stops.flatMap((i) => [...points[i], along[i] / total]);
+    const stop = this.program(STOP_VS, STOP_FS);
+    const stopVao = this.attributes(stops, [4]);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    return () => {
+      const camera = this.cameraMatrix();
+      const dpr = this.canvas.width / this.canvas.clientWidth;
+      const { palette } = this;
+      gl.clearColor(palette.sea[0], palette.sea[1], palette.sea[2], 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      gl.useProgram(terrain.id);
+      gl.bindVertexArray(terrainVao);
+      gl.uniformMatrix4fv(terrain.at('uCamera'), false, camera);
+      gl.uniform1f(terrain.at('uRise'), state.rise);
+      gl.uniform2i(terrain.at('uGrid'), cols, rows);
+      gl.uniform1f(terrain.at('uStep'), step);
+      gl.uniform1f(terrain.at('uDpr'), dpr);
+      gl.uniform2f(terrain.at('uLens'), ...this.lens);
+      gl.uniform3fv(terrain.at('uSea'), palette.sea);
+      gl.uniform3fv(terrain.at('uWater'), palette.water);
+      gl.uniform3fv(terrain.at('uLow'), palette.low);
+      gl.uniform3fv(terrain.at('uHigh'), palette.high);
+      gl.uniform3fv(terrain.at('uGlow'), palette.glow);
+      gl.uniform3fv(terrain.at('uLine'), palette.line);
+      gl.uniform3fv(terrain.at('uMajor'), palette.major);
+      gl.uniform3fv(terrain.at('uCoast'), palette.coast);
+      gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+
+      const alpha = Math.max(0, 1 - this.departure * 3);
+      if (state.route <= 0 || alpha <= 0) return;
+      gl.enable(gl.BLEND);
+      gl.useProgram(route.id);
+      gl.bindVertexArray(routeVao);
+      gl.uniformMatrix4fv(route.at('uCamera'), false, camera);
+      gl.uniform2f(route.at('uViewport'), this.canvas.width, this.canvas.height);
+      gl.uniform1f(route.at('uWidth'), 3.4 * dpr);
+      gl.uniform1f(route.at('uProgress'), state.route);
+      gl.uniform3fv(route.at('uRoute'), palette.route);
+      gl.uniform1f(route.at('uAlpha'), alpha);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, points.length * 2);
+
+      gl.useProgram(stop.id);
+      gl.bindVertexArray(stopVao);
+      gl.uniformMatrix4fv(stop.at('uCamera'), false, camera);
+      gl.uniform1f(stop.at('uWidth'), 13 * dpr);
+      gl.uniform1f(stop.at('uProgress'), state.route);
+      gl.uniform3fv(stop.at('uStop'), palette.stop);
+      gl.uniform1f(stop.at('uAlpha'), alpha);
+      gl.drawArrays(gl.POINTS, 0, TENERIFE.stops.length);
+      gl.disable(gl.BLEND);
+    };
+  }
+
+  private attributes(data: number[], sizes: number[]): WebGLVertexArrayObject {
+    const { gl } = this;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    const stride = sizes.reduce((a, b) => a + b) * 4;
+    let offset = 0;
+    sizes.forEach((size, i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset);
+      offset += size * 4;
+    });
+    return vao;
+  }
+
+  private program(vertex: string, fragment: string) {
+    const { gl } = this;
+    const id = gl.createProgram();
+    const sources: [number, string][] = [
+      [gl.VERTEX_SHADER, vertex],
+      [gl.FRAGMENT_SHADER, fragment],
+    ];
+    for (const [type, source] of sources) {
+      const shader = gl.createShader(type)!;
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        throw new Error(gl.getShaderInfoLog(shader) ?? 'Shader no válido');
+      }
+      gl.attachShader(id, shader);
+    }
+    gl.linkProgram(id);
+    if (!gl.getProgramParameter(id, gl.LINK_STATUS) && !gl.isContextLost()) {
+      throw new Error(gl.getProgramInfoLog(id) ?? 'Programa no válido');
+    }
+    const cache = new Map<string, WebGLUniformLocation | null>();
+    const at = (name: string) => {
+      if (!cache.has(name)) cache.set(name, gl.getUniformLocation(id, name));
+      return cache.get(name)!;
+    };
+    return { id, at };
+  }
+
+  private readonly onLost = (event: Event): void => {
+    event.preventDefault();
+    this.draw = undefined;
+    this.canvas.style.visibility = 'hidden';
+  };
+
+  private readonly onRestored = (): void => {
+    if (!this.heights) return;
+    this.canvas.style.visibility = '';
+    this.setTerrain(this.heights);
+  };
+}

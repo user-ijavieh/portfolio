@@ -7,7 +7,7 @@
 // o en la temporal del sistema; al repo solo van los dos ficheros de salida:
 //
 //   public/data/tenerife.bin                            alturas (gzip, Int16 en deltas)
-//   src/app/features/home/sections/intro/tenerife.ts    medidas, cumbre y ruta
+//   src/app/shared/terrain/tenerife.ts   medidas, cumbre y ruta
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -279,7 +279,7 @@ for (let i = 0; i < deltas.length; i++) {
 const bin = zlib.gzipSync(planes, { level: 9 });
 fs.writeFileSync(path.join(ROOT, 'public/data/tenerife.bin'), bin);
 fs.writeFileSync(
-  path.join(ROOT, 'src/app/features/home/sections/intro/tenerife.ts'),
+  path.join(ROOT, 'src/app/shared/terrain/tenerife.ts'),
   `// Generado por scripts/build-terrain.mjs. No editar a mano.
 export const TENERIFE = {
   url: 'data/tenerife.bin',
@@ -291,8 +291,10 @@ export const TENERIFE = {
   heightUnit: ${HEIGHT_UNIT},
   /** En el mar (valores negativos), celdas hasta la costa por unidad. */
   seaUnit: ${SEA_UNIT},
+  /** Límites en grados (proyección Mercator). */
+  bounds: { west: ${BOUNDS.west}, east: ${BOUNDS.east}, north: ${BOUNDS.north} },
   /** Celda de la cumbre del Teide. */
-  summit: [${peak % WIDTH}, ${Math.floor(peak / WIDTH)}],
+  summit: [${peak % WIDTH}, ${Math.floor(peak / WIDTH)}] as [number, number],
   /** Ruta de ejemplo en celdas: x, y, x, y… */
   // prettier-ignore
   route: [${route.flat().join(', ')}],
