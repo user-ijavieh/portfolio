@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, computed, effect, inject, input, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 
@@ -6,7 +7,7 @@ import { ScrollService } from '../../core/services/scroll.service';
 
 @Component({
   selector: 'app-project',
-  imports: [RouterLink],
+  imports: [NgTemplateOutlet, RouterLink],
   templateUrl: './project.component.html',
   styleUrl: './project.component.scss',
 })

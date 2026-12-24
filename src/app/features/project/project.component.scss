@@ -67,8 +67,38 @@
 .project-body {
   display: grid;
   grid-template-columns: 7fr 5fr;
+  align-items: start;
   gap: 3rem 2rem;
   padding: var(--space-section-sm) 0 var(--space-section-md);
+}
+
+// La ficha va primero en el documento: en el móvil se lee antes que el texto.
+.project-facts {
+  position: sticky;
+  top: 7rem;
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  gap: 1.5rem;
+
+  dt {
+    color: var(--text-muted);
+  }
+
+  dd {
+    margin: 0.15rem 0 0;
+    font-size: var(--text-lg);
+    line-height: 1.5;
+    color: var(--text);
+    text-wrap: pretty;
+  }
+}
+
+.project-story {
+  display: grid;
+  grid-column: 1;
+  gap: 3.5rem;
+  max-width: 60ch;
 
   h2 {
     font-size: 2rem;
@@ -79,12 +109,12 @@
     margin-top: 1.25rem;
     font-size: var(--text-lg);
     line-height: 1.6;
+    text-wrap: pretty;
   }
 }
 
 .project-work {
   margin-top: 1.25rem;
-  max-width: 60ch;
   list-style: none;
 
   li {
@@ -95,6 +125,12 @@
     color: var(--text);
     text-wrap: pretty;
   }
+}
+
+.project-story .project-credit {
+  margin-top: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .project-next {
@@ -146,9 +182,15 @@
     margin-top: 2rem;
   }
 
+  .project-facts {
+    position: static;
+    grid-column: 1;
+  }
+
   .project-lead,
+  .project-facts dd,
   .project-work li,
-  .project-body p {
+  .project-story p {
     font-size: var(--text-base);
   }
 }

@@ -56,6 +56,24 @@ describe('páginas', () => {
     }
   });
 
+  it('cuenta el proyecto en orden y sin apartados vacíos', async () => {
+    for (const project of TestBed.inject(DataService).getProjects()) {
+      await harness.navigateByUrl(`/proyectos/${project.slug}`);
+      const texts = (selector: string) =>
+        [...page().querySelectorAll(selector)].map((el) => el.textContent?.trim());
+      expect(texts('.project-story h2')).toEqual([
+        ...(project.before ?? []).map((note) => note.title),
+        'Qué hice',
+        ...(project.after ?? []).map((note) => note.title),
+      ]);
+      expect(texts('.project-facts dt')).toEqual([
+        ...(project.facts ?? []).map((fact) => fact.label),
+        'Con qué',
+      ]);
+      expect(page().querySelectorAll('.project-credit').length).toBe(project.credit ? 1 : 0);
+    }
+  });
+
   it('recuerda la tarjeta a la que volver', async () => {
     await harness.navigateByUrl('/proyectos/asistente-virtual');
     expect(TestBed.inject(ScrollService).returnTo).toBe('proyecto-03');

@@ -75,7 +75,7 @@ src/app/
 - Narrow screens: its own sticky canvas on the top half, texts pass below. `.home-container` must keep `overflow-x: clip` or sticky breaks
 - Without WebGL2, without the data, or with reduced motion it is a plain list
 
-**ProjectComponent** (`features/project/`): content comes from `data.service.ts`. The card image morphs into the page image through a shared `view-transition-name` (the slug). `ScrollService.returnTo` brings the reader back to the card
+**ProjectComponent** (`features/project/`): content comes from `data.service.ts`. `facts`, `before`, `after` and `credit` are optional: a project without them shows only what he did and the stack. `credit` names what others built. The card image morphs into the page image through a shared `view-transition-name` (the slug). `ScrollService.returnTo` brings the reader back to the card
 
 **Share preview**: static Open Graph tags in `index.html`, with an absolute URL to `public/images/compartir.jpg`
 

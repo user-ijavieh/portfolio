@@ -19,18 +19,34 @@
   </div>
 
   <div class="project-body">
-    <section aria-labelledby="work-title">
-      <h2 id="work-title">Qué hice</h2>
-      <ul class="project-work">
-        @for (point of project().work; track point) {
-          <li>{{ point }}</li>
+    <dl class="project-facts">
+      @for (fact of project().facts; track fact.label) {
+        <div>
+          <dt>{{ fact.label }}</dt>
+          <dd>{{ fact.value }}</dd>
+        </div>
+      }
+      <div>
+        <dt>Con qué</dt>
+        <dd>{{ project().stack.join(', ') }}</dd>
+      </div>
+    </dl>
+
+    <div class="project-story">
+      <ng-container *ngTemplateOutlet="notes; context: { $implicit: project().before }" />
+      <section>
+        <h2>Qué hice</h2>
+        <ul class="project-work">
+          @for (point of project().work; track point) {
+            <li>{{ point }}</li>
+          }
+        </ul>
+        @if (project().credit; as credit) {
+          <p class="project-credit">{{ credit }}</p>
         }
-      </ul>
-    </section>
-    <section aria-labelledby="stack-title">
-      <h2 id="stack-title">Con qué</h2>
-      <p>{{ project().stack.join(', ') }}</p>
-    </section>
+      </section>
+      <ng-container *ngTemplateOutlet="notes; context: { $implicit: project().after }" />
+    </div>
   </div>
 
   <a class="project-next" [routerLink]="['/proyectos', next().slug]">
@@ -40,3 +56,14 @@
     ></span>
   </a>
 </main>
+
+<ng-template #notes let-list>
+  @for (note of list; track note.title) {
+    <section>
+      <h2>{{ note.title }}</h2>
+      @for (paragraph of note.text; track paragraph) {
+        <p>{{ paragraph }}</p>
+      }
+    </section>
+  }
+</ng-template>
