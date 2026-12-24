@@ -11,16 +11,61 @@ export class DataService {
       slug: 'smart-economato',
       title: 'SmartEconomato',
       category: 'ERP Full-Stack',
-      year: '2025',
+      year: '2025–2026',
       description:
-        'Sistema integral de gestión para economato escolar. Inventarios en tiempo real, pedidos, planificación semanal, predicciones con IA y ledger criptográfico.',
+        'Inventario, recetas, pedidos y planificación semanal para el economato de un centro de formación profesional, con un asistente de IA que responde con sus datos.',
       image: 'images/projects/SmartEconomato.jpeg',
+      facts: [
+        { label: 'Mi papel', value: 'Responsable del frontend' },
+        { label: 'Equipo', value: 'Cuatro personas, tres en el frontend y una en el backend' },
+        { label: 'Duración', value: 'De octubre de 2025 a mayo de 2026' },
+        { label: 'Para', value: 'CIFP Virgen de Candelaria' },
+      ],
+      before: [
+        {
+          title: 'El encargo',
+          text: [
+            'Un profesor del CIFP Virgen de Candelaria quería dejar de llevar el economato en papel. Apenas empezaban a usar una hoja de Excel y nos pidieron un gestor de inventario.',
+            'Era un proyecto de clase con un cliente de verdad y quisimos llevarlo más lejos. Además del inventario, permite crear recetas, planificar las clases de la semana y preparar los pedidos.',
+          ],
+        },
+        {
+          title: 'Quién puede hacer qué',
+          text: [
+            'El jefe del economato administra la aplicación: da permisos, autoriza los movimientos y genera los pedidos. Los profesores planifican sus clases y deciden qué puede hacer cada alumno. Los alumnos consultan lo que queda, ven recetas y crean las suyas.',
+          ],
+        },
+      ],
       work: [
-        'Coordiné el frontend con dos compañeros y revisé su código.',
-        'Desarrollé la interfaz del ERP en Angular.',
-        'Integré un asistente de IA que responde en tiempo real y diseñé el MCP que lo conecta con el sistema.',
+        'Lideré el frontend: repartí el trabajo entre dos compañeros y revisé lo que hacían.',
+        'Desarrollé la interfaz en Angular.',
+        'Integré el asistente de IA y diseñé el MCP que lo conecta con el sistema.',
         'Implementé la comunicación en tiempo real con WebSockets.',
-        'Diseñé el control de acceso por roles y preparé el despliegue con Docker y Nginx.',
+      ],
+      credit:
+        'El backend, en Spring Boot, es de un compañero. También el registro de movimientos, que no se puede alterar porque cada apunte queda encadenado al anterior, como los commits de Git. El acceso por roles y el despliegue con Docker y Nginx, que se instala con un solo ejecutable, los hicimos entre varios.',
+      after: [
+        {
+          title: 'El asistente',
+          text: [
+            'Responde cuánto queda de un producto sin tener que abrir el inventario. También crea recetas con lo que hay, sugiere cambios y ayuda a planificar los pedidos.',
+            'Tiene los mismos permisos que la persona que pregunta. Si un alumno necesita algo que no queda, le recomienda avisar a su profesor, pero no hace el pedido por él.',
+          ],
+        },
+        {
+          title: 'Lo más difícil',
+          text: [
+            'Saber qué había que construir. Entrevistábamos a alumnos del centro que hacían de clientes, no a los profesores. Los requisitos llegaban a medias, a veces se contradecían y tuvimos que suponer muchas cosas.',
+            'Volvíamos a preguntar. Si no había respuesta, les enseñábamos una solución y la adaptábamos a lo que nos decían.',
+          ],
+        },
+        {
+          title: 'Un tanque por Venecia',
+          text: [
+            'Es lo que hicimos: demasiada máquina para el problema que había. Fue a propósito, porque queríamos ver hasta dónde llegábamos.',
+            'Fue mi primer proyecto real con Angular, que solo había probado en PokeApi. Aprendí a organizar una aplicación en componentes y a conectar una IA por MCP.',
+          ],
+        },
       ],
       stack: ['Angular', 'TypeScript', 'MCP', 'WebSockets', 'Docker', 'Nginx'],
     },
