@@ -1,17 +1,15 @@
 <section class="experience-section" id="experience" aria-labelledby="experience-title">
   <div class="journey" #journey>
-    <div class="journey-map" aria-hidden="true">
-      <canvas #canvas></canvas>
-      <div #markers>
-        @for (job of jobs; track job.place) {
-          <span class="journey-marker"
-            ><span>{{ job.context }}</span></span
-          >
-        }
-      </div>
+    <!-- El mapa es el de la intro, fijo detrás. Aquí solo están los nombres -->
+    <div class="journey-map" aria-hidden="true" #markers>
+      @for (job of jobs; track job.place) {
+        <span class="journey-marker"
+          ><span>{{ job.context }}</span></span
+        >
+      }
     </div>
 
-    <div class="journey-header">
+    <div class="journey-header" #title>
       <h2 class="section-title" id="experience-title">Experiencia</h2>
       <img class="journey-sprite" src="assets/easter-eggs/pokemon/Eco_mini_caminando.gif" alt="" />
     </div>

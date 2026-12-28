@@ -10,13 +10,25 @@ function fakeMap() {
   return {
     director: null as ((intro: Shot) => Shot) | null,
     departure: 0,
+    tall: false,
+    aspect: 1.6,
     onFrame: new Set<() => void>(),
     state: { lensX: 10, lensY: 20 },
     invalidate() {},
   };
 }
 
-const INTRO: Shot = { x: 1, y: 2, height: 0, dist: 3, yaw: 0, pitch: 1.5, shiftX: 0, shiftY: 0 };
+const INTRO: Shot = {
+  x: 1,
+  y: 2,
+  height: 0,
+  dist: 3,
+  yaw: 0,
+  pitch: 1.5,
+  shiftX: 0,
+  shiftY: 0,
+  floor: 1,
+};
 
 describe('ExperienceComponent', () => {
   let component: ExperienceComponent;
@@ -61,6 +73,25 @@ describe('ExperienceComponent', () => {
     const resting = map.director!(INTRO).dist;
     component['legs'][0].done = 0.5;
     expect(map.director!(INTRO).dist).toBeGreaterThan(resting + 0.3);
+  });
+
+  it('en vertical deja cada lugar en el hueco que hay sobre su texto', () => {
+    component.close();
+    Object.assign(map, { tall: true, aspect: 0.46 });
+    component.open(map as unknown as TerrainRenderer);
+    component['rooms'] = [
+      { top: 0.2, bottom: 0.5 },
+      { top: 0.1, bottom: 0.6 },
+      { top: 0.1, bottom: 0.7 },
+    ];
+    component['flight'].arrival = 1;
+    for (const [i, room] of component['rooms'].entries()) {
+      component['legs'].forEach((leg, k) => (leg.done = k < i ? 1 : 0));
+      const { shiftX, shiftY, floor } = map.director!(INTRO);
+      expect(shiftX).toBe(0);
+      expect((1 - shiftY) / 2).toBeCloseTo((room.top + room.bottom) / 2);
+      expect(floor).toBeCloseTo(room.bottom); // debajo ya no hay mapa
+    }
   });
 
   it('al cerrar devuelve el mapa a la intro y queda la lista', () => {

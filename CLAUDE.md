@@ -67,12 +67,13 @@ src/app/
 - `terrain-renderer.ts`: raw WebGL2, no dependencies. GSAP animates `renderer.state`; set `renderer.shot` for a custom camera
 - `public/data/tenerife.bin` and `tenerife.ts` are generated: run `node scripts/build-terrain.mjs`
 - `places.ts`: places marked on the map (lon/lat)
+- Portrait screens (`TALL`, `renderer.tall`; in SCSS `orientation: portrait`): `renderer.room` is the free space above the text, measured by the intro, and `fit()` makes the island fill it. `Shot.floor` is where the text starts: the map fades out there and nothing is drawn below
 - Map colors come from the `--map-*` tokens and must be hex
 - Elevation data: EU-DEM (Copernicus) and GMTED2010 (USGS). Keep the on-page credit
 
 **ExperienceComponent**: the career told as a flight over the island, scrubbed by scroll
-- Wide screens (`.is-joined`, 900px and up): it has no map of its own. It flies over the intro's canvas, which stays pinned behind it, through `renderer.director`
-- Narrow screens: its own sticky canvas on the top half, texts pass below. `.home-container` must keep `overflow-x: clip` or sticky breaks
+- It has no map of its own. It flies over the intro's canvas, which stays pinned behind it, through `renderer.director`. `.home-container` must keep `overflow-x: clip` or its sticky parts break
+- Landscape: text on the left, map on the right. Portrait: map on top, text below, held still while it is read (`.stop` is taller than its sticky `.stop-frame`). `measure()` finds the room each text leaves
 - Without WebGL2, without the data, or with reduced motion it is a plain list
 
 **ProjectComponent** (`features/project/`): content comes from `data.service.ts`. `facts`, `before`, `after` and `credit` are optional: a project without them shows only what he did and the stack. `credit` names what others built. The card image morphs into the page image through a shared `view-transition-name` (the slug). `ScrollService.returnTo` brings the reader back to the card
@@ -87,7 +88,7 @@ src/app/
 
 **HomeComponent** (`features/home/home.component.ts`):
 - Order: intro, experience, about, works, skills, contact. The nav list follows the same order (skills has no entry)
-- `build()` creates the pins in page order: intro, flight, about slide. `rebuild()` redoes it when crossing 900px or if the relief is lost
+- `build()` creates the pins in page order: intro, flight, about slide. `rebuild()` redoes it when the screen is rotated or if the relief is lost
 - About slides in from the right (ScrollTrigger id `about-slide`) over the map. Experience ends with one spare screen (`.stop:last-child`) that keeps the last place still meanwhile; the `.about-stage.slides` margin depends on it
 - After the pins exist, it dispatches `st:ready`: about, works and contact wait for it before creating their ScrollTriggers
 - `MAP_SCROLL` (intro.component.ts) and the `.experience-stage.is-joined` margin (home.component.scss) must stay in step

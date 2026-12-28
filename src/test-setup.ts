@@ -16,9 +16,10 @@ Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve() } }
 HTMLCanvasElement.prototype.getContext = () => null;
 window.scrollTo = () => {};
 
-class IntersectionObserverStub {
+class ObserverStub {
   observe() {}
   unobserve() {}
   disconnect() {}
 }
-vi.stubGlobal('IntersectionObserver', IntersectionObserverStub);
+vi.stubGlobal('IntersectionObserver', ObserverStub);
+vi.stubGlobal('ResizeObserver', ObserverStub);

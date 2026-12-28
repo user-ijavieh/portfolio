@@ -91,8 +91,11 @@
 }
 
 /* ─── Trayectoria sobre el relieve ─── */
+// El mapa es el de la intro, que está fijo detrás. Aquí solo hay una ventana
+// transparente con las etiquetas, y una pantalla vacía mientras la cámara baja.
 .has-map {
   padding-top: 0;
+  pointer-events: none;
 
   .journey-map {
     position: sticky;
@@ -104,10 +107,49 @@
     overflow: hidden;
   }
 
-  canvas {
+  .journey-header {
+    position: absolute;
+    top: calc(100vh + 6.5rem);
+    top: calc(100svh + 6.5rem);
+    left: var(--edge);
+    width: 26rem;
+  }
+
+  .stops {
     display: block;
-    width: 100%;
-    height: 100%;
+    margin-top: 0;
+  }
+
+  .stop-frame {
+    display: flex;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100svh;
+    padding-top: 10rem;
+    padding-bottom: 3rem;
+  }
+
+  // El último lugar espera quieto una pantalla más, mientras «Sobre mí» lo tapa.
+  .stop:last-child {
+    min-height: 200vh;
+    min-height: 200svh;
+
+    .stop-frame {
+      position: sticky;
+      top: 0;
+    }
+  }
+
+  .stop-body {
+    max-width: 26rem;
+    pointer-events: auto;
+    text-shadow:
+      0 0 0.3em var(--bg),
+      0 0 0.8em var(--bg);
+  }
+
+  .stop-tags {
+    text-shadow: none;
   }
 
   .stop-role {
@@ -173,115 +215,131 @@
   }
 }
 
-// Pantallas anchas: el mapa es el de la intro, que está fijo detrás. Aquí solo hay
-// una ventana transparente con las etiquetas, y una pantalla vacía mientras baja.
-.is-joined {
-  pointer-events: none;
-
-  canvas {
-    display: none;
-  }
-
-  .journey-header {
-    position: absolute;
-    top: calc(100vh + 6.5rem);
-    top: calc(100svh + 6.5rem);
-    left: var(--edge);
-    width: 26rem;
-  }
-
-  .stops {
-    display: block;
-    margin-top: 0;
-  }
-
-  .stop-frame {
-    display: flex;
-    align-items: center;
-    min-height: 100vh;
-    min-height: 100svh;
-    padding-top: 10rem;
-    padding-bottom: 3rem;
-  }
-
-  // El último lugar espera quieto una pantalla más, mientras «Sobre mí» lo tapa.
-  .stop:last-child {
-    min-height: 200vh;
-    min-height: 200svh;
-
-    .stop-frame {
-      position: sticky;
-      top: 0;
-    }
-  }
-
-  .stop-body {
-    max-width: 26rem;
-    pointer-events: auto;
-    text-shadow:
-      0 0 0.3em var(--bg),
-      0 0 0.8em var(--bg);
-  }
-
-  .stop-tags {
-    text-shadow: none;
-  }
-}
-
 // El enlace a la sección lleva al primer puesto, no a la pantalla vacía.
-.experience-section:has(.is-joined) {
+.experience-section:has(.has-map) {
   scroll-margin-top: -100vh;
   scroll-margin-top: -100svh;
 }
 
-// Móvil: el mapa ocupa la mitad de arriba y los textos pasan por debajo.
-.has-map:not(.is-joined) {
-  // El título va antes que el mapa
-  display: flex;
-  flex-direction: column;
-  padding-top: 6.5rem;
+// Un móvil en horizontal: el título pasa antes y el texto va más junto.
+@media (orientation: landscape) and (max-height: 520px) {
+  .has-map {
+    .journey-header {
+      top: 75vh;
+      top: 75svh;
+    }
 
-  .journey-header {
-    order: -1;
-    max-width: none;
-    margin-bottom: 1.5rem;
+    .stop-frame {
+      padding-top: 5rem;
+      padding-bottom: 0.75rem;
+    }
+
+    .stop-body {
+      max-width: 44vw;
+    }
+
+    .stop-role {
+      font-size: var(--text-2xl);
+    }
+
+    .stop-context {
+      margin-top: 0.25rem;
+      font-size: var(--text-base);
+    }
+
+    .stop-period,
+    .stop-description {
+      font-size: var(--text-base);
+      line-height: 1.5;
+    }
+
+    .stop-description {
+      margin-top: 0.5rem;
+    }
+
+    .stop-tags {
+      margin-top: 0.75rem;
+    }
   }
+}
 
-  .journey-map {
-    top: 4.5rem;
-    z-index: 1;
-    height: 46vh;
-    height: 46svh;
-    border-bottom: 1px solid var(--border-subtle);
-  }
+// Pantallas altas: el mapa arriba y el texto debajo, quieto mientras se lee.
+@media (orientation: portrait) {
+  .has-map {
+    .journey-header {
+      top: calc(100vh + 5.25rem);
+      top: calc(100svh + 5.25rem);
+      right: var(--edge);
+      z-index: 0;
+      width: auto;
+      max-width: none;
 
-  .stops {
-    display: block;
-    margin-top: 0;
-  }
+      // Aparta el mapa, que pasa por detrás.
+      &::before {
+        content: '';
+        position: absolute;
+        inset: -2rem calc(-1 * var(--edge));
+        z-index: -1;
+        background: linear-gradient(transparent, var(--bg) 1.5rem calc(100% - 2rem), transparent);
+      }
 
-  .stop {
-    scroll-margin-top: calc(4.5rem + 46svh); // no quedar detrás del mapa
-  }
+      // La línea, por encima de ese fondo.
+      &::after {
+        content: '';
+        position: absolute;
+        inset: auto 0 -1px;
+        height: 1px;
+        background: var(--border-subtle);
+      }
+    }
 
-  .stop-frame {
-    min-height: 62vh;
-    min-height: 62svh;
-    padding: 2rem 0 3rem;
-  }
+    .stop {
+      min-height: 118vh;
+      min-height: 118svh;
 
-  .stop:last-child {
-    min-height: 162vh;
-    min-height: 162svh;
+      &:last-child {
+        min-height: 218vh;
+        min-height: 218svh;
+      }
+    }
 
     .stop-frame {
       position: sticky;
-      top: calc(4.5rem + 46svh);
+      top: 0;
+      align-items: flex-end;
+      padding-top: 0;
+      padding-bottom: clamp(1.25rem, 5vh, 4rem);
+    }
+
+    .stop-body {
+      max-width: 34rem;
+    }
+
+    .stop-period,
+    .stop-description {
+      font-size: var(--text-base);
     }
   }
 
-  .stop-period,
-  .stop-description {
-    font-size: var(--text-base);
+  // Sin sitio para el título y el mapa a la vez, el título pasa antes.
+  @media (max-height: 620px) {
+    .has-map .journey-header {
+      top: 80vh;
+      top: 80svh;
+    }
+  }
+
+  // El nombre, centrado sobre su punto para que no se salga por un lado.
+  .journey-marker {
+    &::after {
+      height: 2rem;
+    }
+
+    span {
+      right: auto;
+      left: 0;
+      bottom: 2.5rem;
+      translate: -50% 0;
+    }
   }
 }

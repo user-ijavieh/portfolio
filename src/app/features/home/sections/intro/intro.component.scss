@@ -280,7 +280,9 @@
     align-items: flex-end;
     justify-content: space-between;
   }
+}
 
+@media (min-width: 900px) and (orientation: landscape) {
   .is-pinned .intro-route {
     top: 0;
     bottom: 0;
@@ -304,6 +306,16 @@
       height: 100vh;
       height: 100svh;
     }
+  }
+}
+
+@media (max-width: 767px) and (orientation: portrait) {
+  // Hacia el mar queda poco sitio: el nombre va en dos líneas.
+  .intro-place.is-beside a {
+    top: -1.5rem;
+    width: min-content;
+    line-height: 1.25;
+    white-space: normal;
   }
 }
 
@@ -365,8 +377,14 @@
   }
 
   .is-pinned .intro-route {
-    top: 4rem;
+    top: 5.75rem;
     bottom: 2rem;
+    max-width: min(27rem, 42vw);
+  }
+
+  // Sin alto para apilarlos: los lugares se nombran en Experiencia.
+  .intro-places {
+    visibility: hidden !important; // el mapa la va cambiando
   }
 
   .intro-route-title {
@@ -384,6 +402,10 @@
 }
 
 @media (max-width: 359px) {
+  .is-pinned .intro-route {
+    bottom: 4.25rem; // la fuente del relieve ocupa dos líneas
+  }
+
   .intro-place-name {
     font-size: 0.8125rem;
   }

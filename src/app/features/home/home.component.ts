@@ -5,6 +5,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 import { ABOUT_SLIDE, ScrollService } from '../../core/services/scroll.service';
 
+import { TALL } from '../../shared/terrain/terrain-renderer';
 import { AboutComponent } from './sections/about/about.component';
 import { ContactComponent } from './sections/contact/contact.component';
 import { ExperienceComponent } from './sections/experience/experience.component';
@@ -16,8 +17,6 @@ gsap.registerPlugin(ScrollTrigger);
 
 /** Pantallas de scroll que tarda «Sobre mí» en entrar. */
 const SLIDE_SCROLL = 1;
-/** Desde este ancho, la intro y Experiencia comparten mapa. */
-const WIDE = '(min-width: 900px)';
 
 @Component({
   selector: 'app-home',
@@ -42,7 +41,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   private readonly aboutStage = viewChild.required<ElementRef<HTMLElement>>('aboutStage');
   private readonly aboutPanel = viewChild.required<ElementRef<HTMLElement>>('aboutPanel');
 
-  private readonly wide = window.matchMedia(WIDE);
+  private readonly tall = window.matchMedia(TALL);
   private slide?: gsap.Context;
 
   ngAfterViewInit(): void {
@@ -51,7 +50,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     ScrollTrigger.refresh();
     document.dispatchEvent(new CustomEvent('st:ready'));
     ScrollTrigger.refresh();
-    this.wide.addEventListener('change', this.rebuild);
+    this.tall.addEventListener('change', this.rebuild);
 
     // Al volver de un proyecto, o al entrar con #seccion, se empieza ya ahí.
     const target = this.route.snapshot.fragment ?? this.scroll.returnTo;
@@ -65,16 +64,15 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     if (this.scroll.reducedMotion) return;
     const { map } = this.intro();
     if (!map) return;
-    const joined = this.wide.matches;
-    this.experienceStage().nativeElement.classList.toggle('is-joined', joined);
-    this.experience().open(joined ? map : null);
+    this.experienceStage().nativeElement.classList.add('is-joined');
+    this.experience().open(map);
     this.aboutStage().nativeElement.classList.add('slides');
-    this.intro().pin(joined ? this.experience().journeyElement : null);
+    this.intro().pin(this.experience().journeyElement);
     this.experience().fly();
     this.slideAbout();
   }
 
-  /** Al cruzar el ancho que cambia el reparto del mapa, o si se pierde el relieve. */
+  /** Al girar la pantalla, que cambia el reparto del mapa, o si se pierde el relieve. */
   protected readonly rebuild = (): void => {
     this.slide?.revert();
     this.aboutStage().nativeElement.classList.remove('slides');
@@ -114,7 +112,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.wide.removeEventListener('change', this.rebuild);
+    this.tall.removeEventListener('change', this.rebuild);
     this.slide?.revert();
   }
 }

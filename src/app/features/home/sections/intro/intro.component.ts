@@ -25,6 +25,9 @@ gsap.registerPlugin(ScrollTrigger);
 /** Pantallas de scroll que dura el mapa. Se repite en home.component.scss (.is-joined). */
 const MAP_SCROLL = 1.3;
 
+/** Alto de la cabecera, en px. */
+const HEADER = 72;
+
 const SUMMIT_LABEL = 'Teide, 3715 m';
 
 /**
@@ -65,6 +68,7 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
   private renderer: TerrainRenderer | null = null;
   private legends?: Legends;
   private ctx?: gsap.Context;
+  private resize?: ResizeObserver;
   /** Altitud bajo el cursor; null cuando no está sobre la isla. */
   private reading: number | null = null;
   private measured = { width: 0, height: 0 };
@@ -88,6 +92,10 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
 
     const section = this.section().nativeElement;
     section.classList.add('has-map');
+    this.resize = new ResizeObserver(() => this.measureRoom());
+    for (const element of [section, this.copy(), this.route()]) {
+      this.resize.observe('nativeElement' in element ? element.nativeElement : element);
+    }
     void this.start(this.renderer, section);
   }
 
@@ -97,10 +105,10 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Deja la intro fija mientras la cámara sube a vista de mapa. Si se le pasa
-   * `until`, sigue fija hasta que termine ese elemento, que pasa por encima.
+   * Deja la intro fija mientras la cámara sube a vista de mapa, y después hasta
+   * que termine `until`, que pasa por encima.
    */
-  pin(until: HTMLElement | null): void {
+  pin(until: HTMLElement): void {
     if (!this.map) return;
     const { state } = this.map;
     const section = this.section().nativeElement;
@@ -110,15 +118,15 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
       ScrollTrigger.create({
         trigger: section,
         start: 'top top',
-        ...(until
-          ? { endTrigger: until, end: 'bottom bottom', pinSpacing: false }
-          : { end: () => `+=${section.offsetHeight * MAP_SCROLL}` }),
+        endTrigger: until,
+        end: 'bottom bottom',
+        pinSpacing: false,
         pin: true,
         anticipatePin: 1,
       });
       // En esta línea de tiempo, 1 es una pantalla de scroll.
-      const length = until ? MAP_SCROLL + 0.35 : MAP_SCROLL;
-      const timeline = gsap
+      const length = MAP_SCROLL + 0.35;
+      gsap
         .timeline({
           defaults: { ease: 'none' },
           scrollTrigger: {
@@ -137,17 +145,36 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
           { autoAlpha: 0, y: 24 },
           { autoAlpha: 1, y: 0, duration: 0.19, ease: 'power2.out' },
           0.5,
-        );
-      // Antes de que la cámara baje, el texto de la ruta se retira.
-      if (until) timeline.to(caption, { autoAlpha: 0, y: -40, duration: 0.3 }, MAP_SCROLL);
-      timeline.set({}, {}, length);
+        )
+        // Antes de que la cámara baje, el texto de la ruta se retira.
+        .to(caption, { autoAlpha: 0, y: -40, duration: 0.3 }, MAP_SCROLL)
+        .set({}, {}, length);
     }, section);
+    this.measureRoom();
   }
 
   unpin(): void {
     this.ctx?.revert();
     this.ctx = undefined;
     this.section().nativeElement.classList.remove('is-pinned');
+    this.measureRoom();
+  }
+
+  /** En pantallas altas, el mapa ocupa lo que queda entre la cabecera y el texto. */
+  private measureRoom(): void {
+    const { renderer } = this;
+    if (!renderer?.tall) return;
+    const height = this.canvas().nativeElement.clientHeight;
+    const copy = this.copy().nativeElement.offsetTop;
+    const route = this.route().nativeElement.offsetTop;
+    const pinned = this.section().nativeElement.classList.contains('is-pinned');
+    // Los nombres de los lugares se apilan por encima de la isla.
+    const names = this.labelHeight() * PLACES.filter((p) => p.label === 'above').length;
+    renderer.room.copy = { top: (HEADER + names) / height, bottom: (copy - 20) / height };
+    renderer.room.route = pinned
+      ? { top: (HEADER + 16) / height, bottom: (route - 20) / height }
+      : renderer.room.copy;
+    renderer.invalidate();
   }
 
   private async start(renderer: TerrainRenderer, section: HTMLElement): Promise<void> {
@@ -254,7 +281,9 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
     );
 
     const places = this.places().nativeElement;
-    const shown = risen * Math.max(0, 1 - renderer.departure * 4);
+    // En pantallas altas no hay sitio para los nombres y la ruta a la vez.
+    const clear = renderer.tall ? state.view * 3 : renderer.departure * 4;
+    const shown = risen * Math.max(0, 1 - clear);
     places.style.opacity = String(shown);
     places.style.visibility = shown > 0 ? '' : 'hidden';
     // Más corto en pantallas bajas, para que quepan bajo la cabecera.
@@ -270,14 +299,17 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
       // Las etiquetas de lugares cercanos se apilan: cada tallo salva la anterior.
       const length = Math.max(stem, at.y - ceiling);
       item.style.setProperty('--stem', `${length.toFixed(1)}px`);
-      ceiling = at.y - length - this.labelHeight(item);
+      ceiling = at.y - length - this.labelHeight();
     });
   }
 
-  /** Alto de una etiqueta. Solo cambia con el ancho de la ventana, así que se guarda. */
-  private labelHeight(item: HTMLElement): number {
+  /** Alto de las etiquetas apiladas. Solo cambia con el ancho de la ventana, así que se guarda. */
+  private labelHeight(): number {
     if (this.measured.width !== window.innerWidth) {
-      const height = item.querySelector('a')!.offsetHeight + 4;
+      const label = this.places().nativeElement.querySelector<HTMLElement>(
+        '.intro-place:not(.is-beside) a',
+      );
+      const height = (label?.offsetHeight ?? 0) + 4;
       this.measured = { width: window.innerWidth, height };
     }
     return this.measured.height;
@@ -297,6 +329,7 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.abort.abort();
+    this.resize?.disconnect();
     this.ctx?.revert();
     if (this.renderer) gsap.killTweensOf(this.renderer.state);
     this.legends?.destroy();

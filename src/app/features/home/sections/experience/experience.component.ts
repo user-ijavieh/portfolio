@@ -1,11 +1,10 @@
-import { Component, ElementRef, OnDestroy, effect, inject, viewChild } from '@angular/core';
+import { Component, ElementRef, OnDestroy, viewChild } from '@angular/core';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
-import { ThemeService } from '../../../../core/services/theme.service';
 import { PLACES, PlaceId } from '../../../../shared/terrain/places';
-import { loadTerrain, toCell } from '../../../../shared/terrain/terrain';
-import { Shot, TerrainRenderer, readPalette } from '../../../../shared/terrain/terrain-renderer';
+import { toCell } from '../../../../shared/terrain/terrain';
+import { Room, Shot, TerrainRenderer } from '../../../../shared/terrain/terrain-renderer';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -25,15 +24,21 @@ const ANGLES: Record<PlaceId, Pick<Shot, 'yaw' | 'pitch' | 'dist'>> = {
   ies: { yaw: -0.6, pitch: 0.45, dist: 0.7 },
 };
 
+/** En pantallas altas, cuánto terreno se ve a lo ancho (la malla mide 1). */
+const TALL_WIDTH = 0.34;
+/** Alto de la cabecera y de la etiqueta del lugar con su tallo, en px. */
+const HEADER = 72;
+const MARKER = 48;
+
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = gsap.parseEase('power1.inOut');
 
 /**
  * Experiencia: la trayectoria contada como un vuelo sobre la isla.
  *
- * En pantallas anchas no tiene mapa propio: sigue sobre el de la intro, que se
- * queda fijo detrás. En el móvil sí, porque los textos pasan por debajo de él.
- * Sin relieve o con movimiento reducido queda la lista.
+ * No tiene mapa propio: sigue sobre el de la intro, que se queda fijo detrás. El
+ * texto va a un lado o, en pantallas altas, debajo. Sin relieve o con movimiento
+ * reducido queda la lista.
  */
 @Component({
   selector: 'app-experience',
@@ -41,11 +46,9 @@ const ease = gsap.parseEase('power1.inOut');
   styleUrl: './experience.component.scss',
 })
 export class ExperienceComponent implements OnDestroy {
-  private readonly theme = inject(ThemeService);
-
   private readonly journey = viewChild.required<ElementRef<HTMLElement>>('journey');
-  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly markers = viewChild.required<ElementRef<HTMLElement>>('markers');
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
   private readonly stops = viewChild.required<ElementRef<HTMLElement>>('stops');
 
   jobs: Job[] = [
@@ -83,13 +86,12 @@ export class ExperienceComponent implements OnDestroy {
     return toCell(lon, lat);
   });
 
-  /** El mapa propio del móvil. Se crea una vez y se reaprovecha. */
-  private own: TerrainRenderer | null = null;
-  /** El mapa sobre el que se vuela ahora: el propio o el de la intro. */
+  /** El mapa de la intro, mientras se vuela sobre él. */
   private map: TerrainRenderer | null = null;
-  private joined = false;
+  /** En pantallas altas, el hueco que deja el texto de cada puesto, de 0 a 1. */
+  private rooms: Room[] = [];
+  private resize?: ResizeObserver;
   private ctx?: gsap.Context;
-  private destroyed = false;
 
   /**
    * Lo que anima el scroll, todo de 0 a 1. `arrival` lleva de la vista de la
@@ -99,61 +101,59 @@ export class ExperienceComponent implements OnDestroy {
   private readonly flight = { arrival: 0 };
   private readonly legs = this.jobs.slice(1).map(() => ({ done: 0 }));
 
-  constructor() {
-    effect(() => {
-      this.theme.current();
-      this.own?.setPalette(readPalette(document.documentElement));
-    });
-  }
-
   get journeyElement(): HTMLElement {
     return this.journey().nativeElement;
   }
 
-  /** Prepara el recorrido. Con `shared`, sobre ese mapa; sin él, sobre uno propio. */
-  open(shared: TerrainRenderer | null): void {
-    this.joined = !!shared;
-    this.map = shared ?? this.ownMap();
-    if (!this.map) return;
+  /** Prepara el recorrido sobre el mapa de la intro. */
+  open(map: TerrainRenderer): void {
+    this.map = map;
     this.journeyElement.classList.add('has-map');
-    this.journeyElement.classList.toggle('is-joined', this.joined);
-    this.map.director = (intro) => this.direct(intro);
-    this.map.onFrame.add(this.placeMarkers);
+    map.director = (intro) => this.direct(intro);
+    map.onFrame.add(this.placeMarkers);
+    if (!map.tall) return;
+    this.resize = new ResizeObserver(() => this.measure());
+    this.stopElements.forEach((stop) => this.resize!.observe(stop.querySelector('.stop-body')!));
   }
 
   /** Vuelve a la lista. */
   close(): void {
     this.ctx?.revert();
     this.ctx = undefined;
+    this.resize?.disconnect();
     if (this.map) {
       this.map.director = null;
       this.map.departure = 0;
       this.map.onFrame.delete(this.placeMarkers);
       this.map = null;
     }
-    this.journeyElement.classList.remove('has-map', 'is-joined');
+    this.journeyElement.classList.remove('has-map');
   }
 
-  private ownMap(): TerrainRenderer | null {
-    if (this.own) return this.own;
-    const renderer = TerrainRenderer.create(this.canvas().nativeElement);
-    if (!renderer) return null;
-    this.own = renderer;
-    renderer.setPalette(readPalette(document.documentElement));
-    Object.assign(renderer.state, { rise: 1, view: 1 });
-    // Si falla, la intro también se entera y la portada cierra las dos.
-    loadTerrain().then(
-      (heights) => !this.destroyed && renderer.setTerrain(heights),
-      () => undefined,
-    );
-    return renderer;
+  private get stopElements(): HTMLElement[] {
+    return Array.from(this.stops().nativeElement.children) as HTMLElement[];
+  }
+
+  private measure(): void {
+    const box = (element: Element) => element.getBoundingClientRect();
+    this.rooms = this.stopElements.map((stop, i) => {
+      const frame = box(stop.querySelector('.stop-frame')!);
+      const body = box(stop.querySelector('.stop-body')!);
+      // El primero lleva encima el título de la sección.
+      const title = i ? 0 : box(this.title().nativeElement).bottom - box(stop).top;
+      return {
+        top: (Math.max(HEADER, title) + MARKER) / frame.height,
+        bottom: (body.top - frame.top) / frame.height,
+      };
+    });
+    this.map?.invalidate();
   }
 
   /** Liga el vuelo al scroll. Va después de fijar la intro. */
   fly(): void {
     if (!this.map) return;
-    const { flight, joined } = this;
-    const stops = Array.from(this.stops().nativeElement.children) as HTMLElement[];
+    const { flight, stopElements: stops } = this;
+    const { tall } = this.map;
     const onUpdate = () => {
       if (!this.map) return;
       this.map.departure = flight.arrival;
@@ -169,9 +169,9 @@ export class ExperienceComponent implements OnDestroy {
           ease: 'none',
           onUpdate,
           scrollTrigger: {
-            trigger: joined ? stops[0] : this.journeyElement,
+            trigger: stops[0],
             start: 'top bottom',
-            end: joined ? 'top 8%' : 'top top',
+            end: 'top 8%',
             scrub: 0.8,
           },
         },
@@ -187,16 +187,32 @@ export class ExperienceComponent implements OnDestroy {
             onUpdate,
             scrollTrigger: {
               trigger: stop,
-              start: joined ? 'top 90%' : 'top 98%',
-              end: joined ? 'top 12%' : 'top 58%',
+              start: 'top 90%',
+              end: 'top 12%',
               scrub: 0.8,
             },
           },
         );
       });
 
-      // Aquí el texto comparte sitio con el mapa: se apaga en los vuelos.
-      if (!joined) return;
+      // En pantallas altas, el título aparece casi en su sitio: si no, cruzaría la isla.
+      const title = this.title().nativeElement;
+      if (tall && title.offsetTop > stops[0].offsetTop) {
+        gsap.fromTo(
+          title,
+          { opacity: 0 },
+          {
+            opacity: 1,
+            ease: 'none',
+            scrollTrigger: { trigger: stops[0], start: 'top 22%', end: 'top 3%', scrub: true },
+          },
+        );
+      }
+
+      // El texto comparte sitio con el mapa: se apaga en los vuelos. En pantallas
+      // altas, antes de subir hasta donde está el lugar.
+      const [enter, entered] = tall ? ['top 40%', 'top 6%'] : ['top 55%', 'top 18%'];
+      const [leave, left] = tall ? ['bottom 99%', 'bottom 84%'] : ['bottom 85%', 'bottom 50%'];
       stops.forEach((stop, i) => {
         const body = stop.querySelector('.stop-body');
         gsap.fromTo(
@@ -205,7 +221,7 @@ export class ExperienceComponent implements OnDestroy {
           {
             opacity: 1,
             ease: 'none',
-            scrollTrigger: { trigger: stop, start: 'top 55%', end: 'top 18%', scrub: true },
+            scrollTrigger: { trigger: stop, start: enter, end: entered, scrub: true },
           },
         );
         if (i === stops.length - 1) return;
@@ -216,7 +232,7 @@ export class ExperienceComponent implements OnDestroy {
             opacity: 0,
             ease: 'none',
             immediateRender: false,
-            scrollTrigger: { trigger: stop, start: 'bottom 85%', end: 'bottom 50%', scrub: true },
+            scrollTrigger: { trigger: stop, start: leave, end: left, scrub: true },
           },
         );
       });
@@ -228,9 +244,12 @@ export class ExperienceComponent implements OnDestroy {
     const [x, y] = this.cells[index];
     const angle = ANGLES[this.jobs[index].place];
     const base = { ...angle, x, y, height: 250, lens: [x, y] as [number, number] };
-    return this.joined
-      ? { ...base, shiftX: 0.36, shiftY: -0.08 }
-      : { ...base, dist: angle.dist * 0.8, shiftX: 0.1, shiftY: -0.2 };
+    if (!this.map!.tall) return { ...base, shiftX: 0.36, shiftY: -0.08, floor: 1 };
+    // El lugar queda en medio del hueco que hay entre la cabecera y su texto.
+    const { top, bottom } = this.rooms[index] ?? { top: 0.15, bottom: 0.5 };
+    const dist = (TALL_WIDTH * 2) / this.map!.aspect;
+    const pitch = angle.pitch + 0.15;
+    return { ...base, dist, pitch, shiftX: 0, shiftY: 1 - (top + bottom), floor: bottom };
   }
 
   /** Por dónde va el vuelo: 0 es el primer lugar, 1 el segundo, 1.5 a medio camino… */
@@ -265,6 +284,7 @@ export class ExperienceComponent implements OnDestroy {
       shiftX: mix(a.shiftX, b.shiftX, t),
       shiftY: mix(a.shiftY, b.shiftY, t),
       lens: [mix(a.lens![0], b.lens![0], t), mix(a.lens![1], b.lens![1], t)],
+      floor: mix(a.floor, b.floor, t),
     };
   }
 
@@ -284,8 +304,6 @@ export class ExperienceComponent implements OnDestroy {
   };
 
   ngOnDestroy(): void {
-    this.destroyed = true;
     this.close();
-    this.own?.destroy();
   }
 }

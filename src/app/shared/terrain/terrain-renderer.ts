@@ -76,7 +76,21 @@ export interface Shot {
   shiftY: number;
   /** Centro de la lente de detalle, si no es el que marca el cursor. */
   lens?: [number, number];
+  /**
+   * Dónde empieza el texto, de 0 (arriba) a 1 (abajo). El mapa se funde con el
+   * fondo al llegar ahí. Con 1 ocupa todo el lienzo.
+   */
+  floor: number;
 }
+
+/** Hueco de la pantalla para la isla: arriba y abajo, de 0 a 1 desde arriba. */
+export interface Room {
+  top: number;
+  bottom: number;
+}
+
+/** Pantalla más alta que ancha: el mapa va arriba y el texto debajo, no al lado. */
+export const TALL = '(orientation: portrait)';
 
 interface Camera {
   eye: number[];
@@ -96,11 +110,23 @@ const FAR = 12;
 const EXAGGERATION = 3;
 const METERS_TO_WORLD = EXAGGERATION / (TENERIFE.cellMeters * W);
 const TOP = 3800 * METERS_TO_WORLD;
+/** Alto de la franja en la que el mapa se funde con el fondo, en fracción de pantalla. */
+const FADE = 0.09;
 /** Tamaño de la isla en unidades de mundo (la malla mide 1 de ancho). */
 const ISLAND = { width: 0.77, height: 0.65, x: 350, y: 308 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Ejes de la cámara para un giro y una inclinación. */
+function axes(yaw: number, pitch: number): Pick<Camera, 'right' | 'up' | 'forward'> {
+  const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
+  return {
+    right: [cy, 0, -sy],
+    up: [-sy * sp, cp, -cy * sp],
+    forward: [-sy * cp, -sp, -cy * cp],
+  };
+}
 
 const COMMON = `#version 300 es
 precision highp float;
@@ -149,6 +175,7 @@ uniform float uPhase;
 uniform vec4 uRipple;
 uniform vec2 uShadow[${SHADOW_POINTS}];
 uniform float uShadowAlpha;
+uniform vec2 uFloor;
 in vec2 vCell;
 out vec4 color;
 
@@ -250,7 +277,9 @@ void main() {
       dark = max(dark, exp(-dot(d, d)));
     }
   }
-  color = vec4(c * (1.0 - dark * uShadowAlpha), 1.0);
+  c *= 1.0 - dark * uShadowAlpha;
+  // Donde empieza el texto, el mapa se funde con el fondo.
+  color = vec4(mix(uSea, c, smoothstep(uFloor.x, uFloor.y, gl_FragCoord.y)), 1.0);
 }`;
 
 const ROUTE_VS = `${COMMON}
@@ -327,6 +356,15 @@ export class TerrainRenderer {
   /** De 0 a 1, cuánto se ha alejado la cámara de la intro. Apaga la ruta. */
   departure = 0;
 
+  /**
+   * En pantallas altas, el hueco que deja libre el texto: `copy` con la isla en
+   * perspectiva y `route` con la vista de mapa. Lo mide la intro.
+   */
+  readonly room: { copy: Room; route: Room } = {
+    copy: { top: 0.18, bottom: 0.64 },
+    route: { top: 0.12, bottom: 0.62 },
+  };
+
   /** Los mueve `legends.ts`. En reposo no cuestan nada. */
   readonly effects: TerrainEffects = {
     isle: { x: 0, y: 0, radius: 0, peak: 0 },
@@ -343,6 +381,11 @@ export class TerrainRenderer {
   private heights?: Float32Array;
   private camera!: Camera;
   private lens: [number, number] = [0, 0];
+  private floor = 1;
+  /** Puntos de la isla con los que se calcula si cabe en un hueco. */
+  private outline: number[][] = [];
+  private readonly fits = new Map<string, Pick<Shot, 'dist' | 'shiftX' | 'shiftY'>>();
+  private readonly tallScreen = window.matchMedia(TALL);
   private frame = 0;
   private visible = true;
   private draw?: () => void;
@@ -375,8 +418,24 @@ export class TerrainRenderer {
     this.invalidate();
   }
 
+  /** Si el texto va debajo del mapa en vez de a un lado. */
+  get tall(): boolean {
+    return this.tallScreen.matches;
+  }
+
+  get aspect(): number {
+    return this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+  }
+
   setTerrain(heights: Float32Array): void {
     this.heights = heights;
+    this.outline = [];
+    this.fits.clear();
+    for (let y = 0; y < H; y += 20) {
+      for (let x = 0; x < W; x += 20) {
+        if (heightAt(heights, x, y) > 0) this.outline.push(this.toWorld(x, y, 0, 1));
+      }
+    }
     this.draw = this.build(heights);
     this.invalidate();
   }
@@ -412,6 +471,7 @@ export class TerrainRenderer {
   /** Celda de mar bajo un punto del lienzo, o null si es tierra o queda fuera. */
   pickSea(px: number, py: number): { x: number; y: number } | null {
     if (!this.heights || !this.camera || this.pick(px, py)) return null;
+    if (py > this.floor * this.canvas.clientHeight) return null; // ahí ya no hay mapa
     const { eye } = this.camera;
     const dir = this.ray(px, py);
     if (dir[1] >= 0) return null;
@@ -461,17 +521,89 @@ export class TerrainRenderer {
     };
   }
 
-  private toWorld(x: number, y: number, lift = 0): number[] {
+  private toWorld(x: number, y: number, lift = 0, rise = this.state.rise): number[] {
     const meters = Math.max(0, heightAt(this.heights!, x, y)) + lift;
-    return [(x - W / 2) / W, meters * METERS_TO_WORLD * this.state.rise, (y - H / 2) / W];
+    return [(x - W / 2) / W, meters * METERS_TO_WORLD * rise, (y - H / 2) / W];
+  }
+
+  /**
+   * En pantallas altas la isla se mira más desde arriba, para que gane alto, y se
+   * ajusta al hueco que deja el texto, sea cual sea el móvil.
+   */
+  private tallShot(aspect: number): Shot {
+    const { view, tiltX, tiltY } = this.state;
+    const { copy, route } = this.room;
+    const start = { yaw: -0.42, pitch: 0.72 };
+    const end = { yaw: 0, pitch: Math.PI / 2 };
+    const from = this.fit(start.yaw, start.pitch, aspect, copy, 0.84);
+    const to = this.fit(end.yaw, end.pitch, aspect, route, 0.88);
+    const nudge = -0.1; // a la derecha hace falta sitio para un nombre
+    return {
+      x: ISLAND.x,
+      y: ISLAND.y,
+      height: 0,
+      dist: lerp(from.dist, to.dist, view),
+      yaw: lerp(start.yaw, end.yaw, view) + tiltX * 0.09 * (1 - view),
+      pitch: lerp(start.pitch, end.pitch, view) + tiltY * 0.05 * (1 - view),
+      shiftX: lerp(from.shiftX + nudge, to.shiftX, view),
+      shiftY: lerp(from.shiftY, to.shiftY, view) + this.effects.shake,
+      floor: lerp(copy.bottom, route.bottom, view) + FADE,
+    };
+  }
+
+  /**
+   * Encuadre con el que la isla llena un hueco sin salirse, centrada en él. Solo
+   * cambia con el tamaño de la pantalla, así que se guarda.
+   */
+  private fit(
+    yaw: number,
+    pitch: number,
+    aspect: number,
+    room: Room,
+    width: number,
+  ): Pick<Shot, 'dist' | 'shiftX' | 'shiftY'> {
+    const key = [yaw, aspect, room.top, room.bottom].join();
+    const known = this.fits.get(key);
+    if (known) return known;
+    if (this.fits.size > 8) this.fits.clear();
+
+    const { right, up, forward } = axes(yaw, pitch);
+    const target = [(ISLAND.x - W / 2) / W, 0, (ISLAND.y - H / 2) / W];
+    const points = this.outline.map((p) => {
+      const rel = p.map((v, i) => v - target[i]);
+      return [(dot(rel, right) * FOCAL) / aspect, dot(rel, up) * FOCAL, dot(rel, forward)];
+    });
+    const extent = (axis: 0 | 1, dist: number) => {
+      const at = points.map((p) => p[axis] / (dist + p[2]));
+      return [Math.min(...at), Math.max(...at)];
+    };
+    const height = (room.bottom - room.top) * 2;
+    let [near, far] = [1, 12];
+    for (let i = 0; i < 18; i++) {
+      const dist = (near + far) / 2;
+      const [x0, x1] = extent(0, dist);
+      const [y0, y1] = extent(1, dist);
+      if (x1 - x0 <= width * 2 && y1 - y0 <= height) far = dist;
+      else near = dist;
+    }
+    const [x0, x1] = extent(0, far);
+    const [y0, y1] = extent(1, far);
+    const fit = {
+      dist: far,
+      shiftX: -(x0 + x1) / 2,
+      shiftY: 1 - (room.top + room.bottom) - (y0 + y1) / 2,
+    };
+    this.fits.set(key, fit);
+    return fit;
   }
 
   private introShot(aspect: number): Shot {
+    if (this.tall) return this.tallShot(aspect);
     const { view, tiltX, tiltY } = this.state;
-    const wide = aspect > 1.05;
     // Fracción de la pantalla que ocupa la isla y hueco que se deja para el texto.
-    const start = wide ? { w: 0.8, h: 1.5, x: 0.29, y: 0.2 } : { w: 0.94, h: 1, x: 0.02, y: 0.36 };
-    const end = wide ? { w: 0.55, h: 0.76, x: 0.3, y: -0.05 } : { w: 0.78, h: 0.44, x: 0, y: 0.3 };
+    // En un móvil en horizontal la cabecera tapa más: la isla baja.
+    const start = { w: 0.8, h: 1.5, x: 0.29, y: this.canvas.clientHeight < 520 ? 0 : 0.2 };
+    const end = { w: 0.55, h: 0.76, x: 0.3, y: -0.05 };
     const fit = (f: { w: number; h: number }) =>
       Math.max((ISLAND.width * FOCAL) / (2 * aspect * f.w), (ISLAND.height * FOCAL) / (2 * f.h));
 
@@ -481,25 +613,26 @@ export class TerrainRenderer {
       height: (0.02 * (1 - view)) / METERS_TO_WORLD,
       dist: lerp(fit(start), fit(end), view),
       yaw: lerp(-0.3, 0, view) + tiltX * 0.09 * (1 - view),
-      pitch: lerp(wide ? 0.3 : 0.42, Math.PI / 2, view) + tiltY * 0.05 * (1 - view),
+      pitch: lerp(0.3, Math.PI / 2, view) + tiltY * 0.05 * (1 - view),
       shiftX: lerp(start.x, end.x, view),
       shiftY: lerp(start.y, end.y, view) + this.effects.shake,
+      floor: 1,
     };
   }
 
   private updateCamera(): Camera {
-    const aspect = this.canvas.clientWidth / Math.max(1, this.canvas.clientHeight);
+    const { aspect } = this;
     const intro = this.introShot(aspect);
     const shot = this.director?.(intro) ?? intro;
     const { x, y, height, dist, yaw, pitch, shiftX, shiftY } = shot;
     this.lens = shot.lens ?? [this.state.lensX, this.state.lensY];
+    this.floor = shot.floor;
     const target = [(x - W / 2) / W, height * METERS_TO_WORLD, (y - H / 2) / W];
-    const [sy, cy, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(pitch), Math.cos(pitch)];
-    const forward = [-sy * cp, -sp, -cy * cp];
+    const { right, up, forward } = axes(yaw, pitch);
     return {
       eye: target.map((v, i) => v - forward[i] * dist),
-      right: [cy, 0, -sy],
-      up: [-sy * sp, cp, -cy * sp],
+      right,
+      up,
       forward,
       shiftX,
       shiftY,
@@ -573,11 +706,8 @@ export class TerrainRenderer {
 
     // Ruta: una cinta con dos vértices por punto
     const flat = TENERIFE.route;
-    const rise = state.rise;
-    state.rise = 1; // las posiciones se calculan con el relieve ya levantado
     const points: number[][] = [];
-    for (let i = 0; i < flat.length; i += 2) points.push(this.toWorld(flat[i], flat[i + 1], 25));
-    state.rise = rise;
+    for (let i = 0; i < flat.length; i += 2) points.push(this.toWorld(flat[i], flat[i + 1], 25, 1));
 
     const along = [0];
     for (let i = 1; i < points.length; i++) {
@@ -608,6 +738,12 @@ export class TerrainRenderer {
       gl.clearColor(palette.sea[0], palette.sea[1], palette.sea[2], 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
+      // Bajo el texto no hay mapa: esas filas ni se calculan.
+      const { width, height } = this.canvas;
+      const dark = Math.round(height * Math.max(0, 1 - this.floor));
+      gl.scissor(0, dark, width, height - dark);
+      gl.enable(gl.SCISSOR_TEST);
+
       gl.useProgram(terrain.id);
       gl.bindVertexArray(terrainVao);
       gl.uniformMatrix4fv(terrain.at('uCamera'), false, camera);
@@ -623,6 +759,8 @@ export class TerrainRenderer {
       gl.uniform4f(terrain.at('uRipple'), ripple.x, ripple.y, ripple.radius, ripple.alpha);
       gl.uniform2fv(terrain.at('uShadow'), shadow.points);
       gl.uniform1f(terrain.at('uShadowAlpha'), shadow.alpha);
+      // Sin texto debajo, la franja queda fuera del lienzo y no se nota.
+      gl.uniform2f(terrain.at('uFloor'), dark || -2, dark ? dark + height * FADE : -1);
       gl.uniform3fv(terrain.at('uSea'), palette.sea);
       gl.uniform3fv(terrain.at('uWater'), palette.water);
       gl.uniform3fv(terrain.at('uLow'), palette.low);
@@ -632,6 +770,7 @@ export class TerrainRenderer {
       gl.uniform3fv(terrain.at('uMajor'), palette.major);
       gl.uniform3fv(terrain.at('uCoast'), palette.coast);
       gl.drawElements(gl.TRIANGLES, index.length, gl.UNSIGNED_INT, 0);
+      gl.disable(gl.SCISSOR_TEST);
 
       const alpha = Math.max(0, 1 - this.departure * 3);
       if (state.route <= 0 || alpha <= 0) return;
