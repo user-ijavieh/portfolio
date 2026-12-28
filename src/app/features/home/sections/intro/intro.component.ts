@@ -85,6 +85,11 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
     return this.reducedMotion ? null : this.renderer;
   }
 
+  /** Alto de la pantalla, sin contar lo que crece al esconderse la barra del navegador. */
+  get height(): number {
+    return this.section().nativeElement.offsetHeight;
+  }
+
   ngAfterViewInit(): void {
     this.renderer = TerrainRenderer.create(this.canvas().nativeElement);
     if (!this.renderer) return;
@@ -119,7 +124,8 @@ export class IntroComponent implements AfterViewInit, OnDestroy {
         trigger: section,
         start: 'top top',
         endTrigger: until,
-        end: 'bottom bottom',
+        // El alto de la sección no cambia al esconderse la barra del navegador.
+        end: () => `bottom ${section.offsetHeight}px`,
         pinSpacing: false,
         pin: true,
         anticipatePin: 1,

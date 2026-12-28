@@ -266,11 +266,23 @@
 // Pantallas altas: el mapa arriba y el texto debajo, quieto mientras se lee.
 @media (orientation: portrait) {
   .has-map {
-    .journey-header {
-      top: calc(100vh + 5.25rem);
-      top: calc(100svh + 5.25rem);
+    // El título no viaja con el scroll, que cruzaría la isla: aparece quieto en su
+    // sitio mientras la cámara vuela, y se va cuando se va el primer puesto. Esta
+    // caja es el tramo que aguanta.
+    .journey-heading {
+      position: absolute;
+      top: 30vh;
+      top: 30svh;
       right: var(--edge);
-      z-index: 0;
+      left: var(--edge);
+      height: calc(94vh + 9.25rem);
+      height: calc(94svh + 9.25rem);
+    }
+
+    .journey-header {
+      position: sticky;
+      top: 5.25rem;
+      left: auto;
       width: auto;
       max-width: none;
 
@@ -294,12 +306,12 @@
     }
 
     .stop {
-      min-height: 118vh;
-      min-height: 118svh;
+      min-height: 124vh;
+      min-height: 124svh;
 
       &:last-child {
-        min-height: 218vh;
-        min-height: 218svh;
+        min-height: 224vh;
+        min-height: 224svh;
       }
     }
 
@@ -311,21 +323,15 @@
       padding-bottom: clamp(1.25rem, 5vh, 4rem);
     }
 
+    // --lift: lo que crece la pantalla al esconderse la barra del navegador.
     .stop-body {
       max-width: 34rem;
+      translate: 0 var(--lift, 0);
     }
 
     .stop-period,
     .stop-description {
       font-size: var(--text-base);
-    }
-  }
-
-  // Sin sitio para el título y el mapa a la vez, el título pasa antes.
-  @media (max-height: 620px) {
-    .has-map .journey-header {
-      top: 80vh;
-      top: 80svh;
     }
   }
 

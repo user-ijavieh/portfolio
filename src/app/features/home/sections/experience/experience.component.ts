@@ -29,6 +29,10 @@ const TALL_WIDTH = 0.34;
 /** Alto de la cabecera y de la etiqueta del lugar con su tallo, en px. */
 const HEADER = 72;
 const MARKER = 48;
+/** Con menos alto que este, el título se retira antes de que llegue el primer puesto. */
+const ROOMY = 620;
+/** Lo más que puede crecer la pantalla al esconderse la barra del navegador, en px. */
+const MAX_LIFT = 160;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const ease = gsap.parseEase('power1.inOut');
@@ -88,8 +92,11 @@ export class ExperienceComponent implements OnDestroy {
 
   /** El mapa de la intro, mientras se vuela sobre él. */
   private map: TerrainRenderer | null = null;
-  /** En pantallas altas, el hueco que deja el texto de cada puesto, de 0 a 1. */
+  /** En pantallas altas, el hueco que deja el texto de cada puesto, en px. */
   private rooms: Room[] = [];
+  /** Alto de la pantalla con la barra del navegador a la vista, y lo que gana sin ella. */
+  private screen = 0;
+  private readonly lift = { px: 0 };
   private resize?: ResizeObserver;
   private ctx?: gsap.Context;
 
@@ -112,8 +119,14 @@ export class ExperienceComponent implements OnDestroy {
     map.director = (intro) => this.direct(intro);
     map.onFrame.add(this.placeMarkers);
     if (!map.tall) return;
+    this.measure();
     this.resize = new ResizeObserver(() => this.measure());
-    this.stopElements.forEach((stop) => this.resize!.observe(stop.querySelector('.stop-body')!));
+    for (const stop of this.stopElements) {
+      this.resize.observe(stop.querySelector('.stop-frame')!);
+      this.resize.observe(stop.querySelector('.stop-body')!);
+    }
+    this.applyLift(this.spareHeight());
+    window.addEventListener('resize', this.onResize);
   }
 
   /** Vuelve a la lista. */
@@ -121,6 +134,9 @@ export class ExperienceComponent implements OnDestroy {
     this.ctx?.revert();
     this.ctx = undefined;
     this.resize?.disconnect();
+    window.removeEventListener('resize', this.onResize);
+    gsap.killTweensOf(this.lift);
+    this.applyLift(0);
     if (this.map) {
       this.map.director = null;
       this.map.departure = 0;
@@ -135,17 +151,36 @@ export class ExperienceComponent implements OnDestroy {
   }
 
   private measure(): void {
-    const box = (element: Element) => element.getBoundingClientRect();
-    this.rooms = this.stopElements.map((stop, i) => {
-      const frame = box(stop.querySelector('.stop-frame')!);
-      const body = box(stop.querySelector('.stop-body')!);
-      // El primero lleva encima el título de la sección.
-      const title = i ? 0 : box(this.title().nativeElement).bottom - box(stop).top;
-      return {
-        top: (Math.max(HEADER, title) + MARKER) / frame.height,
-        bottom: (body.top - frame.top) / frame.height,
-      };
+    const title = this.title().nativeElement;
+    const stops = this.stopElements;
+    this.screen = stops[0].querySelector<HTMLElement>('.stop-frame')!.offsetHeight;
+    // El primer puesto lleva encima el título de la sección, si se queda.
+    const titled = parseFloat(getComputedStyle(title).top) + title.offsetHeight;
+    this.rooms = stops.map((stop, i) => ({
+      top: (i || this.screen < ROOMY ? HEADER : titled) + MARKER,
+      bottom: stop.querySelector<HTMLElement>('.stop-body')!.offsetTop,
+    }));
+    this.map?.invalidate();
+  }
+
+  private spareHeight(): number {
+    return gsap.utils.clamp(0, MAX_LIFT, window.innerHeight - this.screen);
+  }
+
+  /** Al esconderse la barra del navegador, el texto baja y el mapa gana ese sitio. */
+  private readonly onResize = (): void => {
+    gsap.to(this.lift, {
+      px: this.spareHeight(),
+      duration: 0.35,
+      ease: 'power2.out',
+      overwrite: true,
+      onUpdate: () => this.applyLift(this.lift.px),
     });
+  };
+
+  private applyLift(px: number): void {
+    this.lift.px = px;
+    this.journeyElement.style.setProperty('--lift', `${px.toFixed(1)}px`);
     this.map?.invalidate();
   }
 
@@ -159,6 +194,11 @@ export class ExperienceComponent implements OnDestroy {
       this.map.departure = flight.arrival;
       this.map.invalidate();
     };
+    // Cuando la parte de arriba de un puesto llega a ese tanto por ciento de la
+    // pantalla; en negativo, cuando ya lo ha pasado. En el móvil se cuenta sobre el
+    // alto que no cambia al esconderse la barra del navegador.
+    const at = (percent: number) =>
+      tall ? () => `top+=${(-percent / 100) * this.screen} top` : `top ${percent}%`;
 
     this.ctx = gsap.context(() => {
       gsap.fromTo(
@@ -170,8 +210,8 @@ export class ExperienceComponent implements OnDestroy {
           onUpdate,
           scrollTrigger: {
             trigger: stops[0],
-            start: 'top bottom',
-            end: 'top 8%',
+            start: at(100),
+            end: at(8),
             scrub: 0.8,
           },
         },
@@ -187,32 +227,44 @@ export class ExperienceComponent implements OnDestroy {
             onUpdate,
             scrollTrigger: {
               trigger: stop,
-              start: 'top 90%',
-              end: 'top 12%',
+              start: at(90),
+              end: at(12),
               scrub: 0.8,
             },
           },
         );
       });
 
-      // En pantallas altas, el título aparece casi en su sitio: si no, cruzaría la isla.
-      const title = this.title().nativeElement;
-      if (tall && title.offsetTop > stops[0].offsetTop) {
+      // En pantallas altas, el título sale antes que el nombre del primer lugar.
+      if (tall) {
+        const title = this.title().nativeElement;
         gsap.fromTo(
           title,
           { opacity: 0 },
           {
             opacity: 1,
             ease: 'none',
-            scrollTrigger: { trigger: stops[0], start: 'top 22%', end: 'top 3%', scrub: true },
+            scrollTrigger: { trigger: stops[0], start: at(80), end: at(60), scrub: true },
           },
         );
+        if (this.screen < ROOMY) {
+          gsap.fromTo(
+            title,
+            { opacity: 1 },
+            {
+              opacity: 0,
+              ease: 'none',
+              immediateRender: false,
+              scrollTrigger: { trigger: stops[0], start: at(45), end: at(32), scrub: true },
+            },
+          );
+        }
       }
 
       // El texto comparte sitio con el mapa: se apaga en los vuelos. En pantallas
-      // altas, antes de subir hasta donde está el lugar.
-      const [enter, entered] = tall ? ['top 40%', 'top 6%'] : ['top 55%', 'top 18%'];
-      const [leave, left] = tall ? ['bottom 99%', 'bottom 84%'] : ['bottom 85%', 'bottom 50%'];
+      // altas, mientras aún está quieto, para no subirse encima del lugar.
+      const [enter, entered] = tall ? [at(40), at(6)] : [at(55), at(18)];
+      const [leave, left] = tall ? [at(-14), at(-26)] : ['bottom 85%', 'bottom 50%'];
       stops.forEach((stop, i) => {
         const body = stop.querySelector('.stop-body');
         gsap.fromTo(
@@ -246,7 +298,8 @@ export class ExperienceComponent implements OnDestroy {
     const base = { ...angle, x, y, height: 250, lens: [x, y] as [number, number] };
     if (!this.map!.tall) return { ...base, shiftX: 0.36, shiftY: -0.08, floor: 1 };
     // El lugar queda en medio del hueco que hay entre la cabecera y su texto.
-    const { top, bottom } = this.rooms[index] ?? { top: 0.15, bottom: 0.5 };
+    const top = this.rooms[index].top / this.screen;
+    const bottom = (this.rooms[index].bottom + this.lift.px) / this.screen;
     const dist = (TALL_WIDTH * 2) / this.map!.aspect;
     const pitch = angle.pitch + 0.15;
     return { ...base, dist, pitch, shiftX: 0, shiftY: 1 - (top + bottom), floor: bottom };

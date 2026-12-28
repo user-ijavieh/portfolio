@@ -96,7 +96,7 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
             id: ABOUT_SLIDE,
             trigger: stage,
             start: 'top top',
-            end: () => `+=${window.innerHeight * SLIDE_SCROLL}`,
+            end: () => `+=${this.intro().height * SLIDE_SCROLL}`,
             pin: true,
             scrub: 0.4,
             // Que nadie se quede con el panel a medias.

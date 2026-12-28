@@ -73,7 +73,8 @@ src/app/
 
 **ExperienceComponent**: the career told as a flight over the island, scrubbed by scroll
 - It has no map of its own. It flies over the intro's canvas, which stays pinned behind it, through `renderer.director`. `.home-container` must keep `overflow-x: clip` or its sticky parts break
-- Landscape: text on the left, map on the right. Portrait: map on top, text below, held still while it is read (`.stop` is taller than its sticky `.stop-frame`). `measure()` finds the room each text leaves
+- Landscape: text on the left, map on the right. Portrait: map on top, text below, held still while it is read (`.stop` is taller than its sticky `.stop-frame`). `measure()` finds the room each text leaves. The title is sticky and fades in place: it must never scroll across the island
+- On phones `svh` stays the same when the browser bar hides, so the extra height is handed to the map as `--lift` (`onResize`)
 - Without WebGL2, without the data, or with reduced motion it is a plain list
 
 **ProjectComponent** (`features/project/`): content comes from `data.service.ts`. `facts`, `before`, `after` and `credit` are optional: a project without them shows only what he did and the stack. `credit` names what others built. The card image morphs into the page image through a shared `view-transition-name` (the slug). `ScrollService.returnTo` brings the reader back to the card

@@ -79,19 +79,36 @@ describe('ExperienceComponent', () => {
     component.close();
     Object.assign(map, { tall: true, aspect: 0.46 });
     component.open(map as unknown as TerrainRenderer);
+    component['screen'] = 640;
     component['rooms'] = [
-      { top: 0.2, bottom: 0.5 },
-      { top: 0.1, bottom: 0.6 },
-      { top: 0.1, bottom: 0.7 },
+      { top: 194, bottom: 290 },
+      { top: 120, bottom: 270 },
+      { top: 120, bottom: 390 },
     ];
     component['flight'].arrival = 1;
-    for (const [i, room] of component['rooms'].entries()) {
-      component['legs'].forEach((leg, k) => (leg.done = k < i ? 1 : 0));
-      const { shiftX, shiftY, floor } = map.director!(INTRO);
-      expect(shiftX).toBe(0);
-      expect((1 - shiftY) / 2).toBeCloseTo((room.top + room.bottom) / 2);
-      expect(floor).toBeCloseTo(room.bottom); // debajo ya no hay mapa
+    // Con la barra del navegador a la vista y escondida.
+    for (const lift of [0, 120]) {
+      component['applyLift'](lift);
+      for (const [i, room] of component['rooms'].entries()) {
+        component['legs'].forEach((leg, k) => (leg.done = k < i ? 1 : 0));
+        const { shiftX, shiftY, floor } = map.director!(INTRO);
+        expect(shiftX).toBe(0);
+        expect(((1 - shiftY) / 2) * 640).toBeCloseTo((room.top + room.bottom + lift) / 2);
+        expect(floor * 640).toBeCloseTo(room.bottom + lift); // debajo ya no hay mapa
+      }
     }
+  });
+
+  it('gana el sitio que deja la barra del navegador, y lo devuelve', () => {
+    component['screen'] = 640;
+    const spare = (height: number) => {
+      vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(height);
+      return component['spareHeight']();
+    };
+    expect(spare(760)).toBe(120);
+    expect(spare(640)).toBe(0);
+    expect(spare(500)).toBe(0); // con el teclado abierto no sube
+    vi.restoreAllMocks();
   });
 
   it('al cerrar devuelve el mapa a la intro y queda la lista', () => {
